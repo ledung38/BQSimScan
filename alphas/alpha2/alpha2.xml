@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+<!--
+	start_date="20180101" end_date="20240930"
+-->
+  <Params
+    data_dir="./data"
+    start_date="20180101" end_date="20240930"
+    back_days="100"
+	interval="daily"
+	daily_start_time="000000"
+	delay="1"
+  />
+  
+  <DataPool>
+	<!--
+	<Data id="BaseData" 
+		processor="/home/khaitq2/BlueQuant/BSim/pysim/data_loader/binance_base_data_loader_v3.py" 
+		field_map="open=2 high=3 low=4 close=5 volume=6"
+		data_period="1h"
+		data_path="/home/khaitq2/BlueQuant/data/binance/daily/data"
+	/>
+	-->
+
+	<Data id="BaseData" 
+		processor="../data_loader/read_only_base_data_loader.py" 
+		fields="open close low high volume"
+	/>
+
+	
+
+	<Data id="ALL" processor="../data_loader/top_liquid_univ.py" days="20" min_adv="1e6"/>
+	<Data id="TOP100" processor="../data_loader/top_liquid_univ.py" size="100" days="20" min_adv="1e6"/>
+	<Data id="TOP50" processor="../data_loader/top_liquid_univ.py" size="50" days="20" min_adv="1e6"/>
+	<Data id="TOP30" processor="../data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
+	<Data id="TOP20" processor="../data_loader/top_liquid_univ.py" size="20" days="20" min_adv="1e6"/>
+	<Data id="TOP10" processor="../data_loader/top_liquid_univ.py" size="10" days="20" min_adv="1e6"/>
+	
+	<Data id="Return" processor="../data_loader/dl_return.py" days="1"/>
+	<Data id="Return7" processor="../data_loader/dl_return.py" days="7"/>
+
+	
+  </DataPool>
+
+  <Simulation  
+  			  num_threads="3"
+			  is_scan="true"
+  			  processor="../sim_scan.py"
+              config_dir="./alpha_configs"
+			  pnl_dir="./pnl"
+			  min_ir="-1"
+			  min_return="-100"
+			  min_margin="-100" 
+			  >
+	<!-- Make sure to have directories pnl and alpha_configs  -->
+    <TradeModules>
+    	<Trade id="trade_at_close" processor="../trade/tradesimple.py"  output_dir="pnl" />
+    </TradeModules>
+
+	<AlphaModules>
+			<Alpha processor="alpha2/alpha2.py" id="alpha2" 
+				universe="TOP100" 
+				booksize="1e6"
+				days="7" 
+				mode="0"
+			>
+			<Transforms>
+				
+			</Transforms>
+		</Alpha>
+    </AlphaModules>
+
+  </Simulation>
+ 
+  
+</BSim_Config>
