@@ -174,8 +174,9 @@ def reset_pos_file(alpha):
 def map_sticker(alphas, ticker_map):
     obj = {}
     for index, value in enumerate(alphas):
-        key = next((key for key, value in ticker_map.items() if value == index), None)
-        obj[key] = value
+        if value != 0: 
+            key = next((key for key, value in ticker_map.items() if value == index), None)
+            obj[key] = value
     return obj
 
 # def check_last_date(alpha):
