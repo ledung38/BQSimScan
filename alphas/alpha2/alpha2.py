@@ -8,6 +8,16 @@ import numpy as np
 def cal_sma(closes, period=10):
     """
     Tính SMA (Simple Moving Average) cho chuỗi giá đóng cửa.
+    Đây là một chỉ báo trung bình động đơn giản được tính bằng cách tính giá trị trung bình
+    của một tập hợp các giá trị trong một khoảng thời gian nhất định.
+
+    Nhận dạng xu hướng: SMA giúp nhận diện xu hướng của thị trường bằng cách làm mượt các biến động ngắn hạn. Nếu giá đang nằm trên đường SMA, nó có thể chỉ ra một xu hướng tăng, và nếu giá đang nằm dưới SMA, đó có thể là tín hiệu của xu hướng giảm.
+    Chỉ báo tín hiệu mua/bán: Các nhà giao dịch thường sử dụng tín hiệu khi giá cắt qua SMA, ví dụ:
+    Tín hiệu mua: Khi giá cắt lên trên SMA (giá đóng cửa hiện tại vượt qua đường SMA).
+    Tín hiệu bán: Khi giá cắt xuống dưới SMA (giá đóng cửa hiện tại thấp hơn đường SMA).
+
+    Độ trễ: SMA có độ trễ khá lớn so với các chỉ báo khác, vì nó chỉ phản ánh các giá trị quá khứ.
+    Không phản ứng nhanh với biến động mạnh: Trong thị trường có sự biến động mạnh, SMA có thể không phản ánh kịp thời sự thay đổi của thị trường.
 
     :param closes: Danh sách hoặc numpy array chứa giá đóng cửa của tài sản.
     :param period: Số chu kỳ để tính trung bình động, mặc định là 10.
@@ -19,6 +29,8 @@ def cal_sma(closes, period=10):
 def cal_wma(closes, period=14):
     """
     Tính WMA (Weighted Moving Average) cho chuỗi giá đóng cửa.
+    Tín hiệu mua: Khi giá cắt lên trên WMA (giá đóng cửa hiện tại vượt qua đường WMA).
+    Tín hiệu bán: Khi giá cắt xuống dưới WMA (giá đóng cửa hiện tại thấp hơn đường WMA).
 
     :param closes: Danh sách hoặc numpy array chứa giá đóng cửa của tài sản.
     :param period: Số chu kỳ để tính trung bình động theo trọng số index trong mảng, mặc định là 14.
@@ -32,6 +44,10 @@ def cal_ema(closes, timeperiod=14):
     Tính EMA (Exponential Moving Average) bằng TA-Lib.
     EMA phản ứng mạnh mẽ hơn với các thay đổi gần đây, giá trị gần nhất (Ngày cuối) 
     có ảnh hưởng lớn hơn trong tính toán.
+   
+    Tín hiệu mua: Khi giá cắt lên trên EMA (giá đóng cửa hiện tại vượt qua đường EMA).
+    Tín hiệu bán: Khi giá cắt xuống dưới EMA (giá đóng cửa hiện tại thấp hơn đường EMA).
+    
     :param close: List hoặc numpy array chứa giá đóng cửa của tài sản.
     :param timeperiod: Khoảng thời gian (số chu kỳ) để tính EMA.
     :return: Mảng chứa giá trị EMA cho từng điểm dữ liệu.
@@ -39,7 +55,7 @@ def cal_ema(closes, timeperiod=14):
     return talib.EMA(closes, timeperiod)
 
 
-def cal_mama(closes, fast_limit=0.5, slow_limit=0.05):
+def cal_mama(closes, fast_limit=0.2, slow_limit=0.08):
     """
     Tính MAMA (MESA Adaptive Moving Average) bằng TA-Lifb.
     
@@ -709,11 +725,11 @@ def ichimoku_cloud(high, low):
 
 def get_signal(close, days, mode, d, ii, high, low):
     # print("dates, close, tickers",  close[d-1,ii], close[d,ii],  close[d+1][ii]  )
-    close_np_float64 = close[:,ii].astype(np.float64)
-    high_np_float64 = high[:,ii].astype(np.float64)
-    low_np_float64 = low[:,ii].astype(np.float64)
+    close_np_float64 = close[:d+2,ii].astype(np.float64)
+    high_np_float64 = high[:d+2,ii].astype(np.float64)
+    low_np_float64 = low[:d+2,ii].astype(np.float64)
     last_close_price = close_np_float64[-1]
-
+    
     ema34 = cal_ema(close_np_float64[-34:], 34)
     ema89 = cal_ema(close_np_float64[-89:], 89)
     span_a, span_b = ichimoku_cloud(high_np_float64, low_np_float64)
@@ -724,7 +740,6 @@ def get_signal(close, days, mode, d, ii, high, low):
     # if d == 1030:
     #     print("ema34", ema34[-1])
     #     # print( "close_len, ema34, ema89, span_a,  span_b, last_close_price, bullish, bearish", close_np_float64[-34:], ema34[-1], ema89[-1], span_a[-27], span_b[-27], last_close_price, bullish, bearish  )
-
     if bullish:
         return 1
     elif bearish:
