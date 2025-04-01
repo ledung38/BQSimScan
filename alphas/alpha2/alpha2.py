@@ -302,7 +302,8 @@ def cal_trix(closes, period=30):
 def cal_stoch(highs, lows, closes, fastk=5, slowk=3, slowd=3, matype=0):
     """
     Tính Stochastic Oscillator (%K và %D) bằng TA-Lib.
-    = (dongcua - min)/  (max - min) x 100
+    %k= (dongcua - min)/  (max - min) x 100
+    %D=SMA(%K,3)
     
     STOCH là một chỉ báo động lượng giúp xác định điều kiện mua quá mức và bán quá mức của thị trường.
     %K so sánh giá đóng cửa hiện tại với phạm vi giá trong một khoảng thời gian.
@@ -345,27 +346,70 @@ def cal_stochf(highs, lows, closes, fastk=5, fastd=3, matype=0):
                          fastd_period=fastd, fastd_matype=matype)
 
 def cal_stochrsi(closes, period=14, fastk=5, fastd=3, matype=0):
+    """
+    Tính Stochastic RSI (STOCHRSI) bằng TA-Lib.
+    
+    STOCHRSI là phiên bản nhanh hơn của RSI, giúp nhận diện tín hiệu quá mua/quá bán sớm hơn.
+    Khi STOCHRSI > 0.8, RSI đang trong vùng quá mua, có thể xảy ra điều chỉnh giảm.
+    Khi STOCHRSI < 0.2, RSI đang trong vùng quá bán, có thể xảy ra điều chỉnh tăng.
+    STOCHRSI hữu ích trong các chiến lược giao dịch ngắn hạn nhưng dễ bị tín hiệu nhiễu hơn so với RSI truyền thống.
+    STOCHRSI cắt lên trên 0.2: Tín hiệu tăng giá (bullish signal).
+    STOCHRSI cắt xuống dưới 0.8: Tín hiệu giảm giá (bearish signal).
+
+    Chỉ báo	    Dùng để đo	                    Nhận diện quá mua/quá bán	Tốc độ phản ứng
+    RSI	        Sức mạnh giá	                >70 quá mua, <30 quá bán	Trung bình
+    Stochastic	Vị trí giá so với phạm vi	    >80 quá mua, <20 quá bán	Nhanh
+    STOCHRSI	Vị trí RSI so với phạm vi RSI	>0.8 quá mua, <0.2 quá bán	Nhanh hơn RSI
+
+    :param closes: Danh sách hoặc numpy array chứa giá đóng cửa.
+    :param timeperiod: Số kỳ để tính RSI (mặc định là 14).
+    :param fastk_period: Số kỳ để tính %K của Stochastic RSI (mặc định là 3).
+    :return: Tuple (fastk, fastd) của STOCHRSI.
+    """
     return talib.STOCHRSI(closes, timeperiod=period, 
                            fastk_period=fastk, 
                            fastd_period=fastd, fastd_matype=matype)
 
 def cal_willr(highs, lows, closes, timeperiod=14):
     """
-    Tính Williams %R (WILLR).
+    Tính Williams %R (WILLR) bằng TA-Lib.
+    
+    Williams %R đo vị trí giá đóng cửa so với phạm vi cao-thấp trong một khoảng thời gian.
+    Giá trị nằm trong khoảng [-100, 0].
+    W%R > -20: Quá mua, có thể điều chỉnh giảm.
+    W%R < -80: Quá bán, có thể phục hồi tăng.
+    Nhạy hơn Stochastic Oscillator, phản ứng nhanh hơn với biến động giá.
+    Thường kết hợp với các chỉ báo khác để tránh tín hiệu nhiễu.
+
+    Chỉ báo	    Công thức tương tự	Thang đo	                                    Độ nhạy
+    Williams    %R	                Đảo ngược của Stochastic %K	[-100, 0]	        Nhanh hơn
+    Stochastic  %K	                Cùng cách tính nhưng không đảo dấu	[0, 100]	Mượt hơn
+
+
+    :param highs: List hoặc numpy array chứa giá cao nhất.
+    :param lows: List hoặc numpy array chứa giá thấp nhất.
+    :param closes: List hoặc numpy array chứa giá đóng cửa.
+    :param timeperiod: Số kỳ tính toán (mặc định là 14).
+    :return: Mảng chứa giá trị %R.
     """
     return talib.WILLR(highs, lows, closes, timeperiod=timeperiod)
 
 def cal_aroon(highs, lows, period=14):
     """
-    Tính toán Aroon Up và Aroon Down.
 
-    Args:
-        highs (list or np.array): Danh sách giá cao nhất.
-        lows (list or np.array): Danh sách giá thấp nhất.
-        period (int): Chu kỳ tính toán (mặc định là 14).
+    Tính chỉ báo Aroon (Aroon Up & Aroon Down) bằng TA-Lib.
+    =(n - số ngyaf từ đỉnh cao nhaat) / n x 100
 
-    Returns:
-        tuple: (aroon_up, aroon_down)
+    Aroon Indicator giúp nhận diện xu hướng và sức mạnh xu hướng.
+    Aroon Up > 70 → Xu hướng tăng mạnh, Aroon Down > 70 → Xu hướng giảm mạnh.
+    Aroon Up cắt lên trên Aroon Down → Tín hiệu mua (bullish).
+    Aroon Down cắt lên trên Aroon Up → Tín hiệu bán (bearish).
+    Khi cả hai thấp hơn 50 → Thị trường đi ngang.
+    
+    :param highs: List hoặc numpy array chứa giá cao nhất.
+    :param lows: List hoặc numpy array chứa giá thấp nhất.
+    :param timeperiod: Số kỳ tính toán (mặc định là 25).
+    :return: Tuple (Aroon Up, Aroon Down).
     """
     aroon_up, aroon_down = talib.AROON(highs, lows, timeperiod=period)
     return aroon_up, aroon_down
@@ -373,12 +417,21 @@ def cal_aroon(highs, lows, period=14):
 def cal_apo(prices, fastperiod=12, slowperiod=26, matype=0):
     """
     Tính Absolute Price Oscillator (APO).
+    APO=EMAfast − EMAslow
 
-    Args:
-        prices (list or np.array): Danh sách giá đóng cửa.
-        fastperiod (int): Chu kỳ EMA nhanh (mặc định: 12).
-        slowperiod (int): Chu kỳ EMA chậm (mặc định: 26).
-        matype (int): Loại trung bình động (mặc định: 0 - EMA).
+    APO dương: Khi APO lớn hơn 0, đường EMA ngắn hạn cao hơn đường EMA dài hạn, thể hiện xu hướng tăng.
+    APO âm: Khi APO nhỏ hơn 0, đường EMA ngắn hạn thấp hơn đường EMA dài hạn, thể hiện xu hướng giảm.
+    APO giao với mức 0: Nếu APO cắt lên trên 0 → tín hiệu mua, nếu APO cắt xuống dưới 0 → tín hiệu bán.
+    APO tăng dần: Giá đang có đà tăng mạnh.
+    APO giảm dần: Giá đang có đà giảm.
+    Khác với PPO vì nó không chuẩn hóa theo phần trăm, nên phù hợp với các tài sản có giá trị tương đương.
+    Giúp xác định động lượng xu hướng, nhưng nên kết hợp với các chỉ báo khác như RSI, MACD hoặc Volume để tăng độ chính xác.
+
+
+    :param close_prices: List hoặc numpy array chứa giá đóng cửa.
+    :param fastperiod: Chu kỳ của EMA nhanh (mặc định 12).
+    :param slowperiod: Chu kỳ của EMA chậm (mặc định 26).
+    :return: Mảng giá trị APO.
 
     Returns:
         np.array: Giá trị APO.
@@ -388,12 +441,22 @@ def cal_apo(prices, fastperiod=12, slowperiod=26, matype=0):
 def cal_bop(open_prices, high_prices, low_prices, close_prices):
     """
     Tính Balance of Power (BOP).
+    là một chỉ báo kỹ thuật được sử dụng để đo lường sức mạnh của người mua và người bán trong thị trường tài chính.
+    Nó giúp xác định ai đang kiểm soát giá trong một khoảng thời gian nhất định.
 
-    Args:
-        open_prices (list or np.array): Giá mở cửa.
-        high_prices (list or np.array): Giá cao nhất.
-        low_prices (list or np.array): Giá thấp nhất.
-        close_prices (list or np.array): Giá đóng cửa.
+    BOP dương (BOP > 0): Người mua kiểm soát, giá có xu hướng tăng.
+    BOP âm (BOP < 0): Người bán kiểm soát, giá có xu hướng giảm.
+    BOP gần 0: Không có xu hướng rõ ràng, lực mua và bán cân bằng.
+    BOP biến động mạnh: Thị trường có thể đang trải qua sự đảo chiều hoặc thay đổi xu hướng mạnh.
+   
+    Hạn chế:
+    Có thể bị nhiễu khi giá dao động trong một phạm vi nhỏ.
+    Cần kết hợp với các chỉ báo khác như MACD, RSI, hoặc Volume để có tín hiệu giao dịch chính xác hơn
+
+    :param open_prices: List hoặc numpy array chứa giá mở cửa.
+    :param high_prices: List hoặc numpy array chứa giá cao nhất.
+    :param low_prices: List hoặc numpy array chứa giá thấp nhất.
+    :param close_prices: List hoặc numpy array chứa giá đóng cửa.
 
     Returns:
         np.array: Giá trị BOP.
@@ -403,6 +466,19 @@ def cal_bop(open_prices, high_prices, low_prices, close_prices):
 def cal_cci(highs, lows, closes, period=14):
     """
     Tính Commodity Channel Index (CCI).
+    một chỉ báo kỹ thuật được phát triển bởi Donald Lambert, giúp xác định mức độ quá mua (overbought) 
+    và quá bán (oversold) của một tài sản. Ngoài ra, nó còn được dùng để phát hiện sự thay đổi xu hướng và
+    tín hiệu đảo chiều.
+
+    CCI > +100: Tài sản đang trong vùng quá mua (overbought) → Giá có thể sớm giảm.
+    CCI < -100: Tài sản đang trong vùng quá bán (oversold) → Giá có thể sớm tăng.
+    CCI vượt lên trên 0: Xác nhận xu hướng tăng đang mạnh lên.
+    CCI cắt xuống dưới 0: Xác nhận xu hướng giảm đang hình thành.
+    Divergence (Phân kỳ): Nếu giá tăng nhưng CCI giảm, có thể là dấu hiệu của đảo chiều giảm. Nếu giá giảm nhưng CCI tăng, có thể là dấu hiệu của đảo chiều tăng.
+
+    Hạn chế:
+    Có thể tạo nhiều tín hiệu sai nếu thị trường đi ngang (sideways).
+    Không nên sử dụng CCI độc lập, nên kết hợp với các chỉ báo khác như RSI, MACD, hoặc Volume để xác nhận tín hiệu.
 
     Args:
         highs (list or np.array): Giá cao nhất.
@@ -418,6 +494,23 @@ def cal_cci(highs, lows, closes, period=14):
 def cal_macd(prices, fastperiod=12, slowperiod=26, signalperiod=9):
     """
     Tính MACD.
+    là một chỉ báo động lượng được sử dụng rộng rãi trong phân tích kỹ thuật. Nó giúp xác định xu hướng,
+    sức mạnh của xu hướng và tín hiệu đảo chiều bằng cách so sánh hai đường trung bình động.
+
+    MACD Line cắt lên Signal Line → Tín hiệu mua (Bullish Crossover).
+    MACD Line cắt xuống Signal Line → Tín hiệu bán (Bearish Crossover).
+    MACD Histogram chuyển từ âm sang dương → Xác nhận xu hướng tăng.
+    MACD Histogram chuyển từ dương sang âm → Xác nhận xu hướng giảm.
+    MACD vượt lên trên 0 → Xu hướng tăng đang chiếm ưu thế.
+    MACD xuống dưới 0 → Xu hướng giảm đang chiếm ưu thế.
+    Divergence (Phân kỳ) giữa MACD và giá có thể báo hiệu đảo chiều:
+    Bullish Divergence: Giá tạo đáy thấp hơn nhưng MACD tạo đáy cao hơn → Có thể giá sẽ đảo chiều tăng.
+    Bearish Divergence: Giá tạo đỉnh cao hơn nhưng MACD tạo đỉnh thấp hơn → Có thể giá sẽ đảo chiều giảm.
+
+    Hạn chế:
+    Hiệu quả thấp trong thị trường đi ngang (sideways), dễ tạo tín hiệu sai.
+    Không thể xác định chính xác điểm vào lệnh lý tưởng nếu thị trường quá biến động.
+    Nên kết hợp với các chỉ báo khác để xác nhận tín hiệu.
 
     Args:
         prices (list or np.array): Danh sách giá đóng cửa.
@@ -434,6 +527,20 @@ def cal_macd(prices, fastperiod=12, slowperiod=26, signalperiod=9):
 def cal_cmo(prices, period=14):
     """
     Tính Chande Momentum Oscillator (CMO).
+    một bộ dao động đo động lượng giá bằng cách so sánh tổng mức tăng và tổng mức giảm của giá trong
+    một khoảng thời gian nhất định. Nó giúp xác định xu hướng, sức mạnh của xu hướng và điểm đảo chiều tiềm năng.
+
+    CMO trên 50 → Xu hướng tăng mạnh, có thể quá mua.
+    CMO dưới -50 → Xu hướng giảm mạnh, có thể quá bán.
+    CMO cắt lên 0 → Giá có thể bước vào xu hướng tăng.
+    CMO cắt xuống 0 → Giá có thể bước vào xu hướng giảm.
+    Divergence (Phân kỳ) giữa CMO và giá có thể báo hiệu đảo chiều:
+    Bullish Divergence: Giá tạo đáy thấp hơn nhưng CMO tạo đáy cao hơn → Có thể giá sẽ đảo chiều tăng.
+    Bearish Divergence: Giá tạo đỉnh cao hơn nhưng CMO tạo đỉnh thấp hơn → Có thể giá sẽ đảo chiều giảm.
+    
+    Hạn chế
+    Dễ tạo tín hiệu nhiễu trong thị trường đi ngang.
+    Nên kết hợp với các chỉ báo khác để xác nhận xu hướng.
 
     Args:
         prices (list or np.array): Danh sách giá đóng cửa.
@@ -447,6 +554,18 @@ def cal_cmo(prices, period=14):
 def cal_mfi(highs, lows, closes, volumes, period=14):
     """
     Tính Money Flow Index (MFI).
+    một chỉ báo động lượng sử dụng khối lượng giao dịch và giá để đo lường áp lực mua và bán của một tài sản.
+    Nó được gọi là RSI có trọng số theo khối lượng, giúp xác định quá mua (overbought) và quá bán (oversold).
+
+    MFI trên 80 → Quá mua (Overbought), giá có thể giảm.
+    MFI dưới 20 → Quá bán (Oversold), giá có thể tăng.
+    MFI cắt lên 50 → Xác nhận xu hướng tăng giá.
+    MFI cắt xuống 50 → Xác nhận xu hướng giảm giá.
+    Divergence giữa MFI và giá có thể báo hiệu đảo chiều xu hướng.
+
+    Hạn chế:
+    Dễ tạo tín hiệu nhiễu khi thị trường đi ngang.
+    Cần kết hợp với các chỉ báo khác để xác nhận xu hướng.
 
     Args:
         highs (list or np.array): Giá cao nhất.
@@ -463,7 +582,18 @@ def cal_mfi(highs, lows, closes, volumes, period=14):
 def cal_rsi(prices, period=14):
     """
     Tính Relative Strength Index (RSI).
+    là một chỉ báo động lượng đo lường tốc độ và mức độ thay đổi giá của một tài sản. RSI giúp xác định khi nào
+    tài sản đang quá mua (overbought) hoặc quá bán (oversold), từ đó tìm kiếm cơ hội giao dịch.
 
+    RSI trên 70 → Quá mua (Overbought), giá có thể giảm.
+    RSI dưới 30 → Quá bán (Oversold), giá có thể tăng.
+    RSI quanh 50 → Xu hướng trung tính.
+    Divergence giữa RSI và giá có thể báo hiệu đảo chiều xu hướng.
+
+    Hạn chế:
+    Dễ tạo tín hiệu nhiễu khi thị trường đi ngang.
+    Có thể duy trì trên 70 hoặc dưới 30 trong xu hướng mạnh.
+    
     Args:
         prices (list or np.array): Danh sách giá đóng cửa.
         period (int): Chu kỳ tính toán (mặc định: 14).
@@ -477,6 +607,12 @@ def cal_rsi(prices, period=14):
 def cal_momentum(prices, period=10):
     """
     Tính Momentum (MOM).
+    là một chỉ báo kỹ thuật đo lường tốc độ thay đổi giá của một tài sản trong một khoảng thời gian xác định.
+    Nó giúp các nhà giao dịch xác định xu hướng hiện tại và dự báo tiềm năng đảo chiều của giá trị tài sản.
+
+    MOM dương (positive MOM): Nếu giá hiện tại cao hơn giá của kỳ trước, điều này cho thấy có động lực tăng giá và tài sản đang trong xu hướng tăng giá.
+    MOM âm (negative MOM): Nếu giá hiện tại thấp hơn giá của kỳ trước, điều này cho thấy có động lực giảm giá và tài sản đang trong xu hướng giảm giá.
+    MOM bằng 0: Không có sự thay đổi trong giá trị tài sản, thị trường có thể đang đi ngang hoặc thiếu động lực.
 
     Args:
         prices (list or np.array): Danh sách giá đóng cửa.
@@ -490,6 +626,19 @@ def cal_momentum(prices, period=10):
 def cal_ppo(prices, fastperiod=12, slowperiod=26, matype=0):
     """
     Tính Percentage Price Oscillator (PPO).
+    là một chỉ báo kỹ thuật dùng để đo lường sự khác biệt giữa hai đường trung bình động (Moving Averages)
+    với các giá trị được biểu thị dưới dạng phần trăm của đường trung bình động dài hơn.
+    PPO tương tự như MACD, nhưng trong khi MACD đo sự khác biệt tuyệt đối giữa hai đường trung bình động,
+    PPO thể hiện sự khác biệt dưới dạng tỷ lệ phần trăm, giúp các nhà giao dịch so sánh động lực của các tài sản
+    có giá trị khác nhau.
+
+    PPO dương (PPO > 0): Cho thấy xu hướng giá đang trong giai đoạn tăng và giá tài sản đang di chuyển nhanh hơn so 
+        với xu hướng dài hạn.
+    PPO âm (PPO < 0): Cho thấy xu hướng giá đang trong giai đoạn giảm và giá tài sản đang di chuyển chậm hơn so với
+        xu hướng dài hạn.
+    PPO cắt qua 0: Khi PPO cắt qua mức 0 từ dưới lên trên, có thể là tín hiệu của sự đảo chiều xu hướng từ
+        giảm sang tăng (bullish crossover). Ngược lại, khi PPO cắt qua mức 0 từ trên xuống dưới, 
+        có thể là tín hiệu của sự đảo chiều xu hướng từ tăng sang giảm (bearish crossover).
 
     Args:
         prices (list or np.array): Danh sách giá đóng cửa.
@@ -502,24 +651,45 @@ def cal_ppo(prices, fastperiod=12, slowperiod=26, matype=0):
     """
     return talib.PPO(prices, fastperiod=fastperiod, slowperiod=slowperiod, matype=matype)
 
-
-def cal_stoch(highs, lows, closes, fastk_period=14, slowk_period=3, slowd_period=3):
-    """
-    Tính Stochastic Oscillator (%K, %D)
-    """
-    slowk, slowd = talib.STOCH(highs, lows, closes, fastk_period=fastk_period,
-                                slowk_period=slowk_period, slowk_matype=0, slowd_period=slowd_period, slowd_matype=0)
-    return slowk, slowd
-
-
 def cal_dmi(highs, lows, closes, period=14):
-    plus_di = talib.PLUS_DI(highs, lows, closes, timeperiod=period)
-    minus_di = talib.MINUS_DI(highs, lows, closes, timeperiod=period)
-    adx = talib.ADX(highs, lows, closes, timeperiod=period)
+    """
+    Tính DMI (Directional Movement Index) bằng TA-Lib.
+    
+    +DI cao hơn -DI: Xu hướng tăng.
+    -DI cao hơn +DI: Xu hướng giảm.
+    ADX > 25: Cường độ xu hướng mạnh (nếu ADX cao, xu hướng sẽ rõ ràng hơn).
+    ADX < 20: Cường độ xu hướng yếu (thị trường dao động trong phạm vi hẹp, không rõ ràng).
+
+    :param high: List hoặc numpy array chứa giá cao nhất.
+    :param low: List hoặc numpy array chứa giá thấp nhất.
+    :param close: List hoặc numpy array chứa giá đóng cửa.
+    :param timeperiod: Thời gian tính toán (mặc định 14).
+    :return: Tuple (+DI, -DI, ADX).
+    """
+    plus_di, minus_di, adx = talib.DX(high, low, close, timeperiod=timeperiod)
     return plus_di, minus_di, adx
 
-
 def ichimoku_cloud(high, low):
+    """
+    một công cụ phân tích kỹ thuật rất mạnh mẽ, cung cấp một cái nhìn tổng quan về xu hướng, mức hỗ trợ và kháng cự,
+    cũng như các tín hiệu giao dịch. Ichimoku Cloud bao gồm 5 đường chính, trong đó Senkou Span A và Senkou Span B
+    là những thành phần quan trọng của Cloud (đám mây Ichimoku). Dưới đây là mô tả chi tiết về công thức và
+    cách tính trong đoạn mã bạn cung cấp.
+
+    Tín hiệu mua (Bullish Signal):
+        Khi Tenkan-sen cắt lên Kijun-sen từ dưới lên (Golden Cross), đây là tín hiệu mua.
+        Khi Senkou Span A cắt lên Senkou Span B từ dưới lên, thị trường bắt đầu có xu hướng tăng.
+
+    Tín hiệu bán (Bearish Signal):
+        Khi Tenkan-sen cắt xuống Kijun-sen từ trên xuống (Death Cross), đây là tín hiệu bán.
+        Khi Senkou Span A cắt xuống Senkou Span B từ trên xuống, thị trường bắt đầu có xu hướng giảm.
+
+    Xác định xu hướng:
+        Cloud (Senkou Span A và Senkou Span B) đóng vai trò quan trọng trong việc xác định xu hướng chính của thị trường.
+        Nếu giá nằm trên Cloud, xu hướng thị trường là tăng.
+        Nếu giá nằm dưới Cloud, xu hướng thị trường là giảm.
+        Nếu giá nằm trong Cloud, thị trường đang trong trạng thái đi ngang.
+    """
     # Tenkan-sen (9-period midpoint)
     tenkan_sen = (talib.MAX(high, timeperiod=9) + talib.MIN(low, timeperiod=9)) / 2
     
