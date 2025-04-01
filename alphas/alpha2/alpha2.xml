@@ -13,19 +13,25 @@
   />
   
   <DataPool>
-	<!--
-	<Data id="BaseData" 
+	
+	<!-- <Data id="BaseData" 
 		processor="/home/khaitq2/BlueQuant/BSim/pysim/data_loader/binance_base_data_loader_v3.py" 
 		field_map="open=2 high=3 low=4 close=5 volume=6"
 		data_period="1h"
 		data_path="/home/khaitq2/BlueQuant/data/binance/daily/data"
-	/>
-	-->
-
+	/> -->
+	
 	<Data id="BaseData" 
+		processor="../data_loader/binance_base_data_loader_v2.py" 
+		field_map="open=2 high=3 low=4 close=5 volume=6"
+		data_period="1h"
+		data_path="../bluequant_daily"
+	/>
+
+	<!-- <Data id="BaseData" 
 		processor="../data_loader/read_only_base_data_loader.py" 
 		fields="open close low high volume"
-	/>
+	/> -->
 
 	
 
