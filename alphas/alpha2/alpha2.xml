@@ -65,7 +65,7 @@
 
 	<AlphaModules>
 			<Alpha processor="alpha2/alpha2.py" id="alpha2" 
-				universe="TOP100" 
+				universe="TOP10;TOP20;TOP30;TOP50;TOP100;ALL" 
 				booksize="1e6"
 				days="7" 
 				mode="0"

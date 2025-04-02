@@ -737,9 +737,6 @@ def get_signal(close, days, mode, d, ii, high, low):
     bullish = (ema34[-1] > ema89[-1]) and (last_close_price > span_a[-27]) and (last_close_price > span_b[-27]) and (span_a[-27] > span_b[-27])
     bearish = (ema34[-1] < ema89[-1]) and (last_close_price < span_a[-27]) and (last_close_price < span_b[-27]) and (span_a[-27] < span_b[-27])
     
-    # if d == 1030:
-    #     print("ema34", ema34[-1])
-    #     # print( "close_len, ema34, ema89, span_a,  span_b, last_close_price, bullish, bearish", close_np_float64[-34:], ema34[-1], ema89[-1], span_a[-27], span_b[-27], last_close_price, bullish, bearish  )
     if bullish:
         return 1
     elif bearish:

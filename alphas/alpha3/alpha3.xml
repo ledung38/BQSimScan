@@ -65,9 +65,9 @@
 
 	<AlphaModules>
 			<Alpha processor="alpha3/alpha3.py" id="alpha3" 
-				universe="TOP10;TOP20;TOP30;TOP50;TOP100;ALL" 
+				universe="TOP10" 
 				booksize="1e6"
-				days="7;10;14;20;30" 
+				days="7" 
 				mode="0"
 			>
 			<Transforms>

@@ -717,7 +717,6 @@ def get_signal(close, days, mode, d, ii, high, low, volume):
     
     bullish = last_close_price > sma[-1]
     bearish = last_close_price < sma[-1]
-
     if bullish:
         return 1
     elif bearish:
