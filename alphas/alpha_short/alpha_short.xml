@@ -5,7 +5,7 @@
 -->
   <Params
     data_dir="./data"
-    start_date="20180101" end_date="20250331"
+    start_date="20180101" end_date="20250402"
     back_days="100"
 	interval="daily"
 	daily_start_time="000000"
@@ -64,11 +64,11 @@
     </TradeModules>
 
 	<AlphaModules>
-			<Alpha processor="alpha_short/alpha_short.py" id="alpha_short" 
-				universe="TOP100" 
+			<Alpha processor="alpha6/alpha6.py" id="alpha_short" 
+				universe="TOP30" 
 				booksize="1e6"
-				days="7" 
-				mode="0"
+				days="100" 
+				mode="13"
 			>
 			<Transforms>
 				

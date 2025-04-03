@@ -87,4 +87,4 @@ def download_usdt_pairs(start_day, end_day, interval="1d", folder="bluequant_dai
         start_date += timedelta(days=1)
 
 # **Chạy script**
-download_usdt_pairs(start_day="2023-03-05", end_day="2023-03-05")
+download_usdt_pairs(start_day="2025-04-01", end_day="2025-04-02")
