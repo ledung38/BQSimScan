@@ -5,7 +5,7 @@
 -->
   <Params
     data_dir="./data"
-    start_date="20180101" end_date="20240930"
+    start_date="20180101" end_date="20250401"
     back_days="100"
 	interval="daily"
 	daily_start_time="000000"
@@ -13,19 +13,25 @@
   />
   
   <DataPool>
-	<!--
-	<Data id="BaseData" 
+	
+	<!-- <Data id="BaseData" 
 		processor="/home/khaitq2/BlueQuant/BSim/pysim/data_loader/binance_base_data_loader_v3.py" 
 		field_map="open=2 high=3 low=4 close=5 volume=6"
 		data_period="1h"
 		data_path="/home/khaitq2/BlueQuant/data/binance/daily/data"
-	/>
-	-->
-
+	/> -->
+	
 	<Data id="BaseData" 
+		processor="../data_loader/binance_base_data_loader_v2.py" 
+		field_map="open=2 high=3 low=4 close=5 volume=6"
+		data_period="1h"
+		data_path="../bluequant_daily"
+	/>
+
+	<!-- <Data id="BaseData" 
 		processor="../data_loader/read_only_base_data_loader.py" 
 		fields="open close low high volume"
-	/>
+	/> -->
 
 	
 
@@ -59,7 +65,7 @@
 
 	<AlphaModules>
 			<Alpha processor="alpha2/alpha2.py" id="alpha2" 
-				universe="TOP100" 
+				universe="TOP10;TOP20;TOP30;TOP50;TOP100;ALL" 
 				booksize="1e6"
 				days="7" 
 				mode="0"

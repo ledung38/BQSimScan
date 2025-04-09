@@ -172,11 +172,12 @@ def reset_pos_file(alpha):
     open(file_path, "w").close()
 
 def map_sticker(alphas, ticker_map):
-    obj = {}
+    strs = ''
     for index, value in enumerate(alphas):
-        key = next((key for key, value in ticker_map.items() if value == index), None)
-        obj[key] = value
-    return obj
+        if value != 0: 
+            key = next((key for key, value in ticker_map.items() if value == index), None)
+            strs += str(key) + '=' + str(value) + ','
+    return strs
 
 # def check_last_date(alpha):
 #     file_path = os.path.join('./pos', alpha.id)
