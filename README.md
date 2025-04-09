@@ -33,7 +33,7 @@ From the BQSim root directory, run the following command:
 
 > `cd alphas`
 
-> `python ../BSim.py alpha1/alpha1.xml`
+> `python ../BSim.py alpha_short/alpha_short.xml`
 
 # Data
 
@@ -54,7 +54,7 @@ To print the summary of a PNL file (one alpha at a time), from the BQSim root di
 
 > `cd alphas`
 
-> `python ../alpha-tools/pnl_summary.py pnl/alpha1`
+> `python ../alpha-tools/pnl_summary.py pnl/alpha_short_0`
 
 The output will be like
 
@@ -71,7 +71,7 @@ The output will be like
 
 Plot pnl chart of alphas, can plot multiple alphas in one graph
 
-> `python ../alpha-tools/pnl_plot.py pnl/alpha1`
+> `python ../alpha-tools/pnl_plot.py pnl/alpha_short_0`
 
 The graph is like below
 ![Figure_1](https://github.com/user-attachments/assets/3450e777-a006-4dbb-a21c-ccd070049dad)
