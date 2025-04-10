@@ -1,40 +1,56 @@
+import sys
 import requests
 import time
 import hmac
 import hashlib
+import math
+import ccxt
 
-API_KEY = ''
-SECRET_KEY = ''
+EXCHANGE_ID = 'binance'
+API_KEY = 'ZLfcKnw5jPoSDRcR5GtsXJFG8Ei6Kk4F26q1z95lQkGVT6Op4lYwkmLN4BU9u7Od'
+SECRET_KEY = 'jcimHrjrTBeNdD5h4HmGKhlpuMyCfSAXVTyAW0w7LYI9c0k14p2mxoyizwFz05OM'
 
 BASE_URL = 'https://api.binance.com'
 
 MARGIN = 5
-
-
-def get_account_info():
-    endpoint = '/sapi/v1/margin/account'
-    timestamp = int(time.time() * 1000)
-    query_string = f'timestamp={timestamp}'
-    
-    signature = hmac.new(SECRET_KEY.encode(), query_string.encode(), hashlib.sha256).hexdigest()
-    headers = {
-        'X-MBX-APIKEY': API_KEY
+exchange = getattr(ccxt, EXCHANGE_ID)({
+    'apiKey': API_KEY,
+    'secret': SECRET_KEY,
+    'enableRateLimit': True,
+    'options': {
+        'defaultType': 'spot',  # Set to futures trading
     }
+})
 
-    url = f"{BASE_URL}{endpoint}?{query_string}&signature={signature}"
-    response = requests.get(url, headers=headers)
-    return response.json()
+
 
 
 def sign_request(query_string):
     return hmac.new(SECRET_KEY.encode(), query_string.encode(), hashlib.sha256).hexdigest()
 
 
-def readFilePos ():
+def readFilePos (file_path):
     # Read the file and return a list of lines
-    with open("trades.txt", "r") as f:
+    with open(file_path, "r") as f:
         lines = f.readlines()
-    return lines
+    # Bỏ dấu phẩy cuối nếu có
+    line = lines[-1].strip().rstrip(',')
+    # Tách các phần bởi dấu phẩy
+    parts = line.split(',')
+    # Bỏ phần đầu là ngày (nếu cần)
+    data_parts = parts[1:]
+    result = []
+    for item in data_parts:
+        if '=' in item:
+            symbol, value = item.split('=')
+            _value = float(value) / 1000000
+            if float(value) > 0:
+                rounded = math.floor(_value * 100) / 100
+            else:
+                rounded = math.ceil(_value * 100) / 100
+
+            result.append({'symbol': symbol, 'value': rounded})
+    return result
 
 def trade (order):
     try:
@@ -68,16 +84,30 @@ def trade (order):
         print(f"❌ Lỗi khi tạo order {order.get('symbol', '')}:", e)
 
 
-def get_balance_tokens(account_info):
+def get_balance_tokens():
+    _exchange = exchange.fetch_balance()
     return [
         {
-            'asset': balance['asset'],
-            'free': float(balance['free']),
-            'locked': float(balance['locked'])
+            'asset': symbol,
+            'free': float(amount)
         }
-        for balance in account_info.get('userAssets', [])
-        if float(balance['free']) > 0 or float(balance['locked']) > 0
+        for symbol, amount in _exchange['free'].items()
+        if float(amount) > 0
     ]
+# def cal_new_token(total_trade = 50, pos):
 
-account_info = get_account_info()
-balance_tokens = get_balance_tokens(account_info)
+
+if __name__ == '__main__':
+    # Lấy thông tin position từ alpha để trade
+    # file_path = sys.argv[1]
+    # pos = readFilePos(file_path)
+    # for item in pos:
+    #     order = {
+    #         'symbol': item['symbol'],
+    #         'quantity': item['value'],
+    #     }
+    #     trade(order)
+
+    balance_tokens = get_balance_tokens()
+    print("Tài khoản hiện tại:", balance_tokens)
+

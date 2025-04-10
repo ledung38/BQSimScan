@@ -41,7 +41,6 @@
 	<Data id="TOP30" processor="../data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
 	<Data id="TOP20" processor="../data_loader/top_liquid_univ.py" size="20" days="20" min_adv="1e6"/>
 	<Data id="TOP10" processor="../data_loader/top_liquid_univ.py" size="10" days="20" min_adv="1e6"/>
-	
 	<Data id="Return" processor="../data_loader/dl_return.py" days="1"/>
 	<Data id="Return7" processor="../data_loader/dl_return.py" days="7"/>
 
