@@ -651,7 +651,7 @@ def cal_ppo(prices, fastperiod=12, slowperiod=26, matype=0):
     """
     return talib.PPO(prices, fastperiod=fastperiod, slowperiod=slowperiod, matype=matype)
 
-def cal_dmi(highs, lows, closes, period=14):
+def cal_dmi(high, low, close, period=14):
     """
     Tính DMI (Directional Movement Index) bằng TA-Lib.
     
@@ -666,7 +666,9 @@ def cal_dmi(highs, lows, closes, period=14):
     :param timeperiod: Thời gian tính toán (mặc định 14).
     :return: Tuple (+DI, -DI, ADX).
     """
-    plus_di, minus_di, adx = talib.DX(high, low, close, timeperiod=timeperiod)
+    plus_di = talib.PLUS_DI(high, low, close, timeperiod=period)
+    minus_di = talib.MINUS_DI(high, low, close, timeperiod=period)
+    adx = talib.ADX(high, low, close, timeperiod=period)
     return plus_di, minus_di, adx
 
 def ichimoku_cloud(high, low):
