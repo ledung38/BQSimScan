@@ -75,3 +75,7 @@ Plot pnl chart of alphas, can plot multiple alphas in one graph
 
 The graph is like below
 ![Figure_1](https://github.com/user-attachments/assets/3450e777-a006-4dbb-a21c-ccd070049dad)
+
+Trade Pos:
+
+> `python tradeWithPos.py alphas/pos/alpha_short_0`
