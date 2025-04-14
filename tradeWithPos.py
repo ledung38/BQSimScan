@@ -137,7 +137,7 @@ def cal_change_orders(global_data):
             })
     global_data['orders_change'] = orders_change
 
-def create_order(global_data, type = 'MARKET',  margin_mode='isolated', leverage=LEVERAGE):
+def create_order(global_data, type = 'LIMIT',  margin_mode='isolated', leverage=LEVERAGE):
     for item in global_data['orders_change']:
         try:
             raw_quantity = item['quantity']
@@ -145,40 +145,56 @@ def create_order(global_data, type = 'MARKET',  margin_mode='isolated', leverage
             symbol = format_symbol(symbol_raw)
             quantity = abs(round_quantity(item['symbol'], raw_quantity))
             side = 'BUY' if raw_quantity > 0 else 'SELL'
+            stopLossSide = 'SELL' if side == 'BUY' else 'BUY'
             price = item['price']
-            if side == 'BUY':
-                stop_price = round(price * (1 - STOP_LOSS), 6)
-            else:
-                stop_price = round(price * (1 + STOP_LOSS), 6)
-
-            params = {
-                'stopPrice': stop_price,
-                'timeInForce': 'GTC',
-                'marginMode': margin_mode,
-            }
-
-            print("aa", stop_price, price, quantity)
-
+            
             if leverage and margin_mode == 'isolated':
                 exchange.set_leverage(leverage, symbol)
 
-            order = exchange.create_order(
-                symbol=symbol,
-                type=type,
-                side=side,
-                amount=quantity,
-                price=price,
-                params=params
-            )
-
-
+            if side == 'BUY':
+                stop_price = round(price * (1 - STOP_LOSS), 6)
+                exchange.create_order(
+                    symbol=symbol,
+                    type=type,
+                    side=side,
+                    amount=quantity,
+                    price=price,
+                )
+                exchange.create_order(
+                    symbol=symbol,
+                    type='STOP_MARKET',
+                    side=stopLossSide,
+                    amount=quantity,
+                    params = {
+                        'stopPrice': stop_price,
+                        'timeInForce': 'GTC',
+                        'marginMode': margin_mode,
+                    }
+                )
+            else:
+                stop_price = round(price * (1 + STOP_LOSS), 6)
+                exchange.create_order(
+                    symbol=symbol,
+                    type=type,
+                    side=side,
+                    amount=quantity,
+                    price=price,
+                )
+                exchange.create_order(
+                    symbol=symbol,
+                    type='STOP_MARKET',
+                    side=stopLossSide,
+                    amount=quantity,
+                    price=stop_price,
+                     params = {
+                        'stopPrice': stop_price,
+                        'timeInForce': 'GTC',
+                        'marginMode': margin_mode,
+                    }
+                )
             print(f"[ORDER SUCCESS] {side} {quantity} {symbol} @ {price} (stop: {stop_price}) [Margin: {margin_mode}]")
-            item['order_id'] = order.get('id', None)
         except Exception as e:
             print(f"[ORDER ERROR] {symbol_raw} | {type} {side}: {e}")
-
-
-
 
 if __name__ == '__main__':
     # Lấy thông tin position từ alpha để trade
@@ -196,4 +212,5 @@ if __name__ == '__main__':
     # print("Tài khoản hiện tại:", balance_tokens)
 
     create_order(global_data)
+
 
