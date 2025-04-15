@@ -58,16 +58,16 @@ def download_usdt_pairs(start_day, end_day, interval="1d", folder="bluequant_dai
                     all_data.append([
                         symbol,
                         row[0],
-                        round(float(row[1]), 2),
-                        round(float(row[2]), 2),
-                        round(float(row[3]), 2),
-                        round(float(row[4]), 2),
-                        round(float(row[5]), 2),
+                        round(float(row[1]), 5),
+                        round(float(row[2]), 5),
+                        round(float(row[3]), 5),
+                        round(float(row[4]), 5),
+                        round(float(row[5]), 5),
                         row[6],
-                        round(float(row[7]), 2),
+                        round(float(row[7]), 5),
                         row[8],
-                        round(float(row[9]), 2),
-                        round(float(row[10]), 2),
+                        round(float(row[9]), 5),
+                        round(float(row[10]), 5),
                         row[11],
                         day_str
                     ])
@@ -80,11 +80,11 @@ def download_usdt_pairs(start_day, end_day, interval="1d", folder="bluequant_dai
             ])
 
             # Lưu vào CSV
-            df.to_csv(filename, index=False, float_format="%.2f")
+            df.to_csv(filename, index=False, float_format="%.5f")
             print(f"✅ Đã lưu {filename}")
 
         # Tăng ngày lên 1
         start_date += timedelta(days=1)
 
 # **Chạy script**
-download_usdt_pairs(start_day="2025-04-07", end_day="2025-04-13")
+download_usdt_pairs(start_day="2025-04-07", end_day="2025-04-14")

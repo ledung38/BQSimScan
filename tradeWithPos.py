@@ -13,10 +13,10 @@ API_KEY = 'ZLfcKnw5jPoSDRcR5GtsXJFG8Ei6Kk4F26q1z95lQkGVT6Op4lYwkmLN4BU9u7Od'
 SECRET_KEY = 'jcimHrjrTBeNdD5h4HmGKhlpuMyCfSAXVTyAW0w7LYI9c0k14p2mxoyizwFz05OM'
 
 BASE_URL = 'https://api.binance.com'
-TOTAL_TRADE = 15  # Tổng số lượng trade tối đa
+TOTAL_TRADE = 20  # Tổng số lượng trade tối đa
 
 STOP_LOSS = 0.05
-LEVERAGE = None
+LEVERAGE = 1
 exchange = getattr(ccxt, EXCHANGE_ID)({
     'apiKey': API_KEY,
     'secret': SECRET_KEY,
