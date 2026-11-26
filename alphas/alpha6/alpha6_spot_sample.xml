@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+  <Params
+    data_dir="./data"
+    start_date="20190101"
+    end_date="20261011"
+    back_days="200"
+    interval="daily"
+    daily_start_time="000000"
+    delay="1"
+  />
+
+  <DataPool>
+    <Data id="BaseData"
+      processor="../data_loader/binance_base_data_loader_v3.py"
+      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8"
+      exclude_stablecoins="true"
+      data_path="../bluequant_daily"
+    />
+
+    <Data id="ALL" processor="../data_loader/top_liquid_univ.py" days="20" min_adv="1e6"/>
+    <Data id="TOP100" processor="../data_loader/top_liquid_univ.py" size="100" days="20" min_adv="1e6"/>
+    <Data id="TOP50" processor="../data_loader/top_liquid_univ.py" size="50" days="20" min_adv="1e6"/>
+    <Data id="TOP30" processor="../data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
+    <Data id="TOP20" processor="../data_loader/top_liquid_univ.py" size="20" days="20" min_adv="1e6"/>
+    <Data id="TOP10" processor="../data_loader/top_liquid_univ.py" size="10" days="20" min_adv="1e6"/>
+    <Data id="Return" processor="../data_loader/dl_return.py" days="1"/>
+    <Data id="Return7" processor="../data_loader/dl_return.py" days="7"/>
+  </DataPool>
+
+  <Simulation
+    is_scan="true"
+    processor="../sim_scan.py"
+    config_dir="./alpha_configs"
+    pnl_dir="./pnl"
+    allow_reverse="false"
+    min_ir="-1"
+    min_return="-100"
+    min_margin="-100"
+  >
+    <TradeModules>
+      <Trade id="trade_at_close" processor="../trade/tradesimple.py" output_dir="pnl" fee_bps="15"/>
+    </TradeModules>
+
+    <AlphaModules>
+      <Alpha processor="alpha6/alpha6.py" id="alpha6_spot"
+        universe="TOP30"
+        booksize="1e6"
+        days="100"
+        mode="13"
+      >
+        <Transforms>
+          <Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+    </AlphaModules>
+  </Simulation>
+</BSim_Config>
+

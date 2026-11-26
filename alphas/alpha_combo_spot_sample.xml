@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+  <Params
+    data_dir="./data"
+    start_date="20220101"
+    end_date="20261011"
+    back_days="100"
+    interval="daily"
+    daily_start_time="000000"
+    delay="1"
+  />
+
+  <DataPool>
+    <Data id="BaseData"
+      processor="../data_loader/binance_base_data_loader_v3.py"
+      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8"
+      exclude_stablecoins="true"
+      data_path="../bluequant_daily"
+    />
+
+    <Data id="ALL" processor="../data_loader/top_liquid_univ.py" days="20" min_adv="1e6"/>
+    <Data id="TOP30" processor="../data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
+    <Data id="Return" processor="../data_loader/dl_return.py" days="1"/>
+
+    <Data id="AlphaDatabase"
+      processor="../data_loader/alpha_database.py"
+      alpha_pos_dir="./pos_bin"
+      alpha_ids="alpha_a alpha_b"
+    />
+  </DataPool>
+
+  <Simulation>
+    <TradeModules>
+      <Trade id="trade_at_close" processor="../trade/tradesimple.py" output_dir="./pnl" fee_bps="15"/>
+      <Trade id="save_weights" processor="../trade/save_combo_weights.py" output_dir="./weights"/>
+    </TradeModules>
+
+    <AlphaModules>
+      <Alpha id="combo_spot_v1"
+        processor="alpha_combo_basic.py"
+        universe="TOP30"
+        booksize="1e6"
+        alpha_ids="alpha_a=60 alpha_b=40"
+        mode="0"
+      >
+        <Transforms>
+          <Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+    </AlphaModules>
+  </Simulation>
+</BSim_Config>

@@ -4,6 +4,31 @@ import os
 
 EPS = 1e-6
 
+# Danh sách tài sản cơ sở là Stablecoin / Fiat cần loại khỏi Universe Spot USDT
+STABLECOIN_BASE_BLACKLIST = frozenset({
+    "USDC", "FDUSD", "TUSD", "USDP", "USDE", "BUSD", "DAI", "USDS",
+    "USD1", "BFUSD", "UST", "USTC", "PAX", "GUSD", "SUSD", "PYUSD",
+    "RLUSD", "EURI", "XUSD", "VAI", "USDJ", "FRAX", "LUSD", "EURS",
+    "EUR", "AEUR", "GBP", "AUD", "TRY", "BRL", "ARS", "BIDR", "IDRT",
+    "NGN", "RUB", "UAH", "ZAR", "PLN", "RON", "MXN", "COP", "CZK", "JPY",
+})
+
+
+def is_valid_spot_usdt_symbol(symbol, exclude_stablecoins=True):
+    """
+    Chỉ chấp nhận cặp Spot có quoteAsset là USDT (kết thúc bằng 'USDT').
+    Loại bỏ các cặp USDT đứng đầu (USDTTRY, USDTBRL...) và Stablecoin/Fiat (FDUSDUSDT, USDCUSDT...).
+    """
+    if not symbol or not isinstance(symbol, str):
+        return False
+    upper = symbol.strip().upper()
+    if not upper.endswith("USDT") or len(upper) <= 4:
+        return False
+    base = upper[:-4]
+    if exclude_stablecoins and base in STABLECOIN_BASE_BLACKLIST:
+        return False
+    return True
+
 def print_xml_node(node, n):
     for i in range(n): print("\t", end="")
     print(node.tag, node.attrib)
@@ -93,7 +118,7 @@ def get_date_timestamp(yyyymmdd):
 
 def time_to_seconds(hhmmss):
     h, m, s = get_year_month_day(hhmmss)
-    return (h*60 + m) + s
+    return (h * 60 + m) * 60 + s
 
 def int_to_str(n, digits):
     s = str(n)

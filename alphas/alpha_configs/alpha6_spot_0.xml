@@ -1,0 +1,5 @@
+	<Alpha processor="alpha6/alpha6.py" id="alpha6_spot_0" universe="TOP30" booksize="1e6" days="100" mode="13">
+		<Transforms>
+			<Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+		</Transforms>
+	</Alpha>

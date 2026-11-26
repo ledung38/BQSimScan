@@ -1,81 +1,229 @@
-# BSim-python
+# BQSim (BlueQuant Simulator) — Hướng Dẫn Vận Hành & Backtest Spot / Combo / Intraday
 
-BSim-Python
-This is the BlueQuant simulation tool for backtesting models.
+Công cụ backtest đa tài sản cho chiến lược **Alpha đơn**, **Bot Combo ghép nhiều Alpha**, hỗ trợ cả **Daily (`1d`)** lẫn **Intraday (`5m`, `15m`, `1h`, `4h`)** trên dữ liệu Binance Spot USDT sạch (đã loại Stablecoin & Fiat).
 
-# Requirements
+---
 
-- Python
-- Numpy
-  Download Python: https://www.python.org/downloads/
-  To install the required libraries, from the BQSim root directory, Open CMD, run :
-  > `pip install -r requirement.txt`
+## 1. Cài Đặt Môi Trường
 
-To install TA-Lib, follow the instructions on the page "https://pypi.org/project/TA-Lib/" and install it according to your operating system.
+Yêu cầu: **Python 3.11+** (khuyến nghị Python 3.11 hoặc 3.13 có wheel `TA-Lib`).
 
-For example, on Windows, download the release file matching your version from https://github.com/cgohlke/talib-build/releases
-
-In the folder containing the file you just downloaded, run:
-
-> `py.exe -3.13 -m pip install ta_lib-0.5.1-cp313-cp313-win_amd64.whl`
-
-1. # Run sample alphas
-
-In the alphas/alpha1 folder contains the code and config files of the sample alpha. We can cp alpha2 or edit directly to alpha1.
-
-Edit file alphas/alpha1.xml as follow:
-
-- In the line: data_path="PATH_DATA_SOURCE", change PATH_DATA_SOURCE to the path of binance data path, for example: data_path="../bluequant/daily"
-- Make sure all processor attributes are set with the correct paths, for example processor="../data_loader/binance_base_data_loader_v2.py"
-- alphaId and path: id="alpha1" processor="alpha1/alpha1.py"
-
-From the BQSim root directory, run the following command:
-
-> `cd alphas`
-
-> `python ../BSim.py alpha_short/alpha_short.xml`
-
-# Data
-
-The sample data source can be downloaded [Here](https://drive.google.com/file/d/163c0Gzzwthnc9EVlFtD22sCogODIdJ8w/view?usp=sharing)
-
-2. # BlueQuant-alpha-tools
-
-BlueQuant alpha tools
-
-# Requirements
-
-- Python
-- Matplotlib
-
-# PNL Summary
-
-To print the summary of a PNL file (one alpha at a time), from the BQSim root directory, run:
-
-> `cd alphas`
-
-> `python ../alpha-tools/pnl_summary.py pnl/alpha_short_0`
-
-The output will be like
-
-```
-   START-     END    LONG  SHORT      PNL    TVR   RET     IR
-20220101-20221231   500.0  500.0    513.2   36.6  50.1  0.084
-20230101-20231231   500.0  500.0    394.3   34.8  38.5  0.055
-20240101-20240720   500.0  500.0    599.3   33.6 105.6  0.080
-
-20220101-20240720   500.0  500.0   1506.8   35.2  57.6  0.068
+```powershell
+# Từ thư mục gốc BQSim
+pip install -r requirement.txt
 ```
 
-# Plot PNL
+**Cài đặt TA-Lib trên Windows**:
+Tải file wheel `.whl` phù hợp phiên bản Python từ [cgohlke/talib-build](https://github.com/cgohlke/talib-build/releases) rồi cài:
 
-Plot pnl chart of alphas, can plot multiple alphas in one graph
+```powershell
+pip install ta_lib-0.5.1-cp311-cp311-win_amd64.whl
+```
 
-> `python ../alpha-tools/pnl_plot.py pnl/alpha_short_0`
+Kiểm tra nhanh môi trường & bộ unit test:
 
-The graph is like below
-![Figure_1](https://github.com/user-attachments/assets/3450e777-a006-4dbb-a21c-ccd070049dad)
+```powershell
+python -m unittest discover -s tests -v
+```
 
-Trade Pos:
+---
 
-> `python tradeWithPos.py alphas/pos/alpha_short_0`
+## 2. Tải Dữ Liệu Sạch Từ Binance Spot
+
+Toàn bộ script tải dữ liệu đã tích hợp bộ lọc chuẩn `BUtils.is_valid_spot_usdt_symbol`:
+
+- Chỉ lấy cặp Spot `quoteAsset == "USDT"`, `status == "TRADING"`.
+- **Tự động loại bỏ** các cặp USDT đứng đầu (`USDTTRY`, `USDTBRL`...) và Stablecoin/Fiat (`FDUSDUSDT`, `USDCUSDT`, `TUSDUSDT`, `USDEUSDT`, `BUSDUSDT`, `EURUSDT`...).
+- Tự động phân trang (`limit=1000`), kiểm soát rate limit (`X-MBX-USED-WEIGHT-1M`) và backoff khi gặp HTTP 429/418.
+
+### 2.1. Tải dữ liệu Daily (`1d`)
+
+```powershell
+python daily.py --start 2026-11-10 --end 2026-11-26 --interval 1d --folder bluequant_daily
+```
+
+### 2.2. Tải dữ liệu Intraday (`5m`, `15m`, `1h`, `4h`)
+
+```powershell
+# Tải khung 1h cho toàn bộ cặp Spot USDT sạch
+python download_intraday.py --interval 1h --start 2025-01-01 --end 2025-03-01 --out bluequant_1h
+
+# Hoặc tải nhanh cho một nhóm coin cụ thể (vd khung 15m)
+python download_intraday.py --interval 15m --start 2025-02-01 --end 2025-02-15 --out bluequant_15m --symbols BTCUSDT,ETHUSDT,SOLUSDT,ZECUSDT,BCHUSDT
+```
+
+---
+
+## 3. Chạy Alpha Đơn Mẫu (`alpha6_spot_sample.xml` — Chế Độ Spot Long-Only)
+
+File mẫu: `alphas/alpha6/alpha6_spot_sample.xml`
+
+```powershell
+cd alphas
+python ../BSim.py alpha6/alpha6_spot_sample.xml
+```
+
+### Các cấu hình cốt lõi trong `alpha6_spot_sample.xml`:
+
+- **Nạp dữ liệu sạch (không cần xóa CSV cũ)**:
+  ```xml
+  <Data id="BaseData"
+    processor="../data_loader/binance_base_data_loader_v3.py"
+    field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8"
+    exclude_stablecoins="true"
+    data_path="../bluequant_daily"
+  />
+  ```
+- **Universe thanh khoản (`top_liquid_univ.py`)**: Tính tổng **20 ngày `quote_volume`** (`min_adv="1e6"`, tức trung bình $\ge \$1M/\text{ngày}$) và chọn Top `size` đồng lớn nhất (`TOP10`, `TOP20`, `TOP30`, `TOP50`, `TOP100`, `ALL`).
+- **Ép Spot Long-Only & chống dồn vốn (`alpha_long_only.py`)**:
+  ```xml
+  <Transforms>
+    <!-- Kẹp toàn bộ tín hiệu < 0 về 0 (không Short), giới hạn tối đa 40% vốn cho 1 mã -->
+    <Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+  </Transforms>
+  ```
+- **Trừ phí Spot + slippage thực tế (`tradesimple.py`)**:
+  ```xml
+  <!-- fee_bps="15" = 0.10% phí Spot Binance + 0.05% slippage. Đặt fee_bps="0" để xem Gross PnL -->
+  <Trade id="trade_at_close" processor="../trade/tradesimple.py" output_dir="pnl" fee_bps="15"/>
+  ```
+- **Quét tham số (`sim_scan.py`)**:
+  - Muốn quét nhiều tham số cùng lúc, ngăn cách bằng dấu `;` (vd `universe="TOP10;TOP20;TOP30"`, `mode="1;5;13"`).
+  - `allow_reverse="false"` bắt buộc tắt đảo dấu âm khi backtest Spot.
+- **Kết quả xuất ra**:
+  - `alphas/pnl/<alpha_id>`: lịch sử PnL, Long/Short book, Turnover từng ngày.
+  - `alphas/pos/<alpha_id>`: tỷ trọng phân bổ từng token mỗi ngày (vd `20260106,ZECUSDT=500000.0,BCHUSDT=500000.0,`).
+  - `alphas/alpha_configs/<alpha_id>.xml`: cấu hình XML của các alpha đạt ngưỡng `min_ir`, `min_return`, `min_margin`.
+
+---
+
+## 4. Chạy Bot Combo Kết Hợp Nhiều Alpha (`alpha_combo_basic.py` & `alpha_combo_spot_sample.xml`)
+
+> **Lưu ý quan trọng về cách chạy**:
+>
+> - `sim_scan.py` dùng để **quét tham số** cho alpha đơn (chỉ chạy 1 `<Trade>` module).
+> - Để chạy **Combo nhiều Alpha**, ta dùng **`BSim.py` chuẩn** (không gắn `processor="../sim_scan.py"` trong thẻ `<Simulation>`) qua **2 bước**:
+
+### Bước 1: Xuất vị thế nhị phân (`./pos_bin/`) của các Alpha thành phần
+
+Tạo (hoặc sửa) XML chạy các alpha thành phần (`alpha_a`, `alpha_b`...) với **2 `<Trade>` module** (vừa tính PnL, vừa lưu vị thế nhị phân bằng `save_alpha_pos.py`):
+
+```xml
+<Simulation>
+  <TradeModules>
+    <Trade id="trade_at_close" processor="../trade/tradesimple.py" output_dir="./pnl" fee_bps="15"/>
+    <Trade id="save_pos" processor="../trade/save_alpha_pos.py" output_dir="./pos_bin"/>
+  </TradeModules>
+
+  <AlphaModules>
+    <Alpha id="alpha_a" processor="alpha6/alpha6.py" universe="TOP30" booksize="1e6" days="100" mode="13">
+      <Transforms>
+        <Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+      </Transforms>
+    </Alpha>
+
+    <Alpha id="alpha_b" processor="alpha6/alpha6.py" universe="TOP50" booksize="1e6" days="30" mode="1">
+      <Transforms>
+        <Transform processor="../transformers/alpha_long_only.py" max_weight="0.40"/>
+      </Transforms>
+    </Alpha>
+  </AlphaModules>
+</Simulation>
+```
+
+Chạy để sinh `./pos_bin/alpha_a` và `./pos_bin/alpha_b`:
+
+```powershell
+cd alphas
+python ..\BSim.py my_components.xml
+```
+
+### Bước 2: Chạy Combo ghép các Alpha (`alpha_combo_spot_sample.xml`)
+
+File mẫu `alphas/alpha_combo_spot_sample.xml` nạp `AlphaDatabase` từ `./pos_bin` rồi chạy `alpha_combo_basic.py`:
+
+```powershell
+cd alphas
+python ..\BSim.py alpha_combo_spot_sample.xml
+```
+
+### 3 Chế độ tỷ trọng của `alpha_combo_basic.py` (tương thích 100% XML `bluequant-api`):
+
+| Chế độ                        | Cấu hình XML `<Alpha ...>`                                          | Hành vi                                                                                                                                               |
+| :---------------------------- | :------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Tỷ trọng `%` tùy chỉnh** | `alpha_ids="alpha_a=60 alpha_b=40" mode="0"` _(hoặc `0.6` / `0.4`)_ | Tự chuẩn hóa tổng trọng số $= 1$, cộng gộp danh mục theo đúng `%` đã chọn (Internal Netting)                                                          |
+| **2. Tỷ trọng đều nhau**      | `alpha_ids="alpha_a alpha_b" mode="0"`                              | Không có dấu `=` $\rightarrow$ tự chia đều `1/N` (50% / 50%)                                                                                          |
+| **3. Tỷ trọng động tự động**  | `alpha_ids="alpha_a alpha_b" mode="1" lookback_days="60"`           | Tự tính trọng số Inverse-Volatility mỗi ngày trên PnL quá khứ 60 ngày (không look-ahead) và ghi ra `./weights/<combo_id>` qua `save_combo_weights.py` |
+
+---
+
+## 5. Chạy Backtest Intraday (`5m`, `15m`, `1h`, `4h`)
+
+Thay thẻ `<Data id="BaseData" ...>` bằng `intraday_base_data_loader.py` — **không cần sửa file Alpha hay `top_liquid_univ.py`** vì loader tự gán `bars_per_day` và `periods_per_year`:
+
+### Cách A: Đọc từ thư mục CSV đã tải bằng `download_intraday.py`
+
+```xml
+<Data id="BaseData"
+  processor="../data_loader/intraday_base_data_loader.py"
+  data_source="csv"
+  bar_interval="1h"
+  data_path="../bluequant_1h"
+  exclude_stablecoins="true"
+/>
+```
+
+### Cách B: Kéo trực tiếp nến chốt từ API `fintrade-be` (`GET /api/market/klines`)
+
+```xml
+<Data id="BaseData"
+  processor="../data_loader/intraday_base_data_loader.py"
+  data_source="fintrade_api"
+  api_url="http://localhost:8000"
+  bar_interval="5m"
+  symbols="BTCUSDT,ETHUSDT,SOLUSDT"
+  limit="1000"
+  exclude_stablecoins="true"
+/>
+```
+
+> Hệ số quy năm `periods_per_year` tự động: `1d = 365`, `4h = 2190`, `1h = 8760`, `15m = 35040`, `5m = 105120`.
+
+---
+
+## 6. Xem Thống Kê PnL & Vẽ Biểu Đồ Lợi Nhuận
+
+### 6.1. Xem bảng tổng hợp (`pnl_summary.py`)
+
+```powershell
+cd alphas
+
+# Khung Daily (mặc định --periods-per-year 365)
+python ..\alpha-tools\pnl_summary.py pnl/alpha6_spot_0
+
+# Xem tất cả file trong thư mục pnl/
+python ..\alpha-tools\pnl_summary.py pnl
+
+# Khung Intraday (vd 1h = 8760, 15m = 35040, 5m = 105120)
+python ..\alpha-tools\pnl_summary.py pnl/my_1h_alpha --periods-per-year 8760
+```
+
+### 6.2. Vẽ biểu đồ PnL (`pnl_plot.py`)
+
+```powershell
+cd alphas
+python ..\alpha-tools\pnl_plot.py pnl/alpha6_spot_0
+# So sánh nhiều alpha trên cùng đồ thị:
+python ..\alpha-tools\pnl_plot.py pnl/alpha6_spot_0 pnl/combo_spot_v1
+```
+
+---
+
+## 7. Lưu Ý Về Cache Dữ Liệu (`alphas/data/`)
+
+- **Dữ liệu gốc** nằm trong `bluequant_daily/*.csv` (và `bluequant_1h/*.csv` nếu tải intraday) — **không bao giờ bị xóa** khi chạy sim.
+- **`alphas/data/`** là cache nhị phân dẫn xuất (`BaseData`, `TOP10..TOP100`, `Return`, `Return7`). Khi bạn đổi bộ lọc `exclude_stablecoins`, thêm ngày dữ liệu mới, hoặc nâng cấp loader, chỉ cần xóa `alphas/data/` để `BSim.py` tự build lại sạch sẽ:
+  ```powershell
+  Remove-Item -Recurse -Force alphas\data
+  ```
+- Nếu chạy **Combo (`AlphaDatabase`)**, sau khi rebuild `BaseData` (`data_version` thay đổi), cần chạy lại **Bước 1** để sinh lại `./pos_bin/` khớp với `data_version` mới.
