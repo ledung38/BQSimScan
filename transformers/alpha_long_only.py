@@ -6,7 +6,10 @@ class Transform:
     Bộ lọc bắt buộc cho Backtest SPOT (Long-Only):
     1. Kẹp mọi tín hiệu âm (< 0) và NaN về 0.0 -> không bao giờ phát sinh vị thế Short.
     2. Tùy chọn `max_weight` (vd "0.40"): giới hạn tỷ trọng tối đa của bất kỳ 1 token nào
-       sau khi chuẩn hóa (tránh dồn 100% vốn vào 1 đồng coin duy nhất khi chỉ có 1-2 tín hiệu).
+       khi có đủ số tín hiệu dương (`n_pos * max_weight >= 1.0`).
+       Lưu ý: Do `BSim` luôn gọi `BUtils.scale_to_booksize` sau bước Transform (ép tổng tỷ trọng = 100% booksize),
+       khi `n_pos * max_weight < 1.0` (vd `max_weight=0.40` nhưng chỉ có 1-2 tín hiệu), transformer sẽ chia đều `1 / n_pos`
+       để giảm tập trung tối đa trong ràng buộc full-booksize.
     """
 
     def create(self, global_data, xml_node):

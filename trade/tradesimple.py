@@ -115,17 +115,35 @@ class Trade:
                 self.total_booksize,
                 self.total_long,
                 self.total_short,
+                self.total_gross_pnl,
+                self.total_fee_cost,
             ),
             fo,
         )
 
     def load_object_state(self, fi):
-        (
-            self.num_days,
-            self.total_pnl,
-            self.total_pnl_2,
-            self.total_trade,
-            self.total_booksize,
-            self.total_long,
-            self.total_short,
-        ) = pickle.load(fi)
+        state = pickle.load(fi)
+        if len(state) >= 9:
+            (
+                self.num_days,
+                self.total_pnl,
+                self.total_pnl_2,
+                self.total_trade,
+                self.total_booksize,
+                self.total_long,
+                self.total_short,
+                self.total_gross_pnl,
+                self.total_fee_cost,
+            ) = state[:9]
+        else:
+            (
+                self.num_days,
+                self.total_pnl,
+                self.total_pnl_2,
+                self.total_trade,
+                self.total_booksize,
+                self.total_long,
+                self.total_short,
+            ) = state
+            self.total_gross_pnl = self.total_pnl
+            self.total_fee_cost = 0.0

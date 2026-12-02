@@ -213,6 +213,8 @@ def build_data(xml_node, global_data):
         dates, instruments, instrument_map, field_names, field_arrays = _load_from_fintrade_api(
             api_url, symbols, interval, limit, exclude_stablecoins
         )
+        if not dates:
+            raise Exception(f"{mod_id}: no closed intraday records returned from fintrade_api '{api_url}'")
         data_version = random.randrange(0, 2_000_000_000)
     else:
         data_path = BUtils.format_path(BUtils.get_compulsory_attr(xml_node, "data_path", mod_id))

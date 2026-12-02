@@ -67,6 +67,7 @@ def fetch_binance_klines(symbol, interval, start_time, end_time=None, session=No
         }
 
         data = None
+        last_rate_limit_status = None
         for attempt in range(max_retries + 1):
             resp = http.get(url, params=params, timeout=15)
             used_weight = int(resp.headers.get("X-MBX-USED-WEIGHT-1M", "0") or 0)
@@ -74,6 +75,7 @@ def fetch_binance_klines(symbol, interval, start_time, end_time=None, session=No
                 time.sleep(1.0)
 
             if resp.status_code in (429, 418):
+                last_rate_limit_status = resp.status_code
                 retry_after = int(resp.headers.get("Retry-After", "0") or 0)
                 wait_sec = retry_after if retry_after > 0 else min(2 ** (attempt + 1), 15)
                 time.sleep(wait_sec)
@@ -82,6 +84,12 @@ def fetch_binance_klines(symbol, interval, start_time, end_time=None, session=No
             resp.raise_for_status()
             data = resp.json()
             break
+
+        if data is None and last_rate_limit_status is not None:
+            raise RuntimeError(
+                f"Binance API rate limit (HTTP {last_rate_limit_status}) persisted for {symbol} "
+                f"after {max_retries + 1} attempts"
+            )
 
         if not data or (isinstance(data, dict) and "code" in data):
             if isinstance(data, dict) and "code" in data:

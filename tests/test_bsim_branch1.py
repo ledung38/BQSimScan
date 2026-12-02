@@ -247,6 +247,68 @@ class TestBranch1CoreFixes(unittest.TestCase):
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_pnl_summary_intraday_period_year_splitting(self):
+        import io
+        from contextlib import redirect_stdout
+
+        ts_2025_a = BUtils.get_date_timestamp(20250101) * 1000
+        ts_2025_b = ts_2025_a + 3600_000
+        ts_2026_a = BUtils.get_date_timestamp(20260101) * 1000
+
+        self.assertEqual(pnl_summary._get_period_year(20251231), 2025)
+        self.assertEqual(pnl_summary._get_period_year(ts_2025_a), 2025)
+        self.assertEqual(pnl_summary._get_period_year(ts_2026_a), 2026)
+
+        series = [
+            [ts_2025_a, 1000.0, 0.0, 1, 0, 1000.0, 10.0],
+            [ts_2025_b, 1000.0, 0.0, 1, 0, 0.0, 20.0],
+            [ts_2026_a, 1000.0, 0.0, 1, 0, 0.0, 5.0],
+        ]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            pnl_summary.summarize_series(series, alpha_id="intraday_1h", periods_per_year=8760.0)
+        lines = [ln for ln in buf.getvalue().splitlines() if "intraday_1h" in ln]
+        # 2 yearly periods (2025 grouped, 2026) + 1 total summary = 3 lines
+        self.assertEqual(len(lines), 3)
+
+    def test_tradesimple_save_load_state_roundtrip_and_legacy(self):
+        import io
+        import pickle
+
+        tmpdir = tempfile.mkdtemp(prefix="bqsim_state_")
+        try:
+            gd = BUtils.BDict()
+            gd["dates"] = [20250101]
+            gd["return"] = np.array([[0.05]], dtype=np.float32)
+
+            tr = tradesimple.Trade()
+            tr.create(gd, ET.fromstring(f'<Trade output_dir="{tmpdir}" fee_bps="15"/>'))
+            tr.num_days = 10
+            tr.total_pnl = 850.0
+            tr.total_gross_pnl = 1000.0
+            tr.total_fee_cost = 150.0
+
+            buf = io.BytesIO()
+            tr.save_object_state(buf)
+            buf.seek(0)
+
+            tr2 = tradesimple.Trade()
+            tr2.create(gd, ET.fromstring(f'<Trade output_dir="{tmpdir}" fee_bps="15"/>'))
+            tr2.load_object_state(buf)
+            self.assertEqual(tr2.num_days, 10)
+            self.assertAlmostEqual(tr2.total_gross_pnl, 1000.0)
+            self.assertAlmostEqual(tr2.total_fee_cost, 150.0)
+
+            legacy_buf = io.BytesIO()
+            pickle.dump((5, 500.0, 50000.0, 1000.0, 5000.0, 5000.0, 0.0), legacy_buf)
+            legacy_buf.seek(0)
+            tr2.load_object_state(legacy_buf)
+            self.assertEqual(tr2.num_days, 5)
+            self.assertAlmostEqual(tr2.total_gross_pnl, 500.0)
+            self.assertAlmostEqual(tr2.total_fee_cost, 0.0)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 import argparse
+from datetime import datetime, timezone
 import math
 import os
 
@@ -111,6 +112,15 @@ def print_summary(stats, periods_per_year=365.0):
     )
 
 
+def _get_period_year(date_val):
+    """Extract calendar year from YYYYMMDD, Unix seconds, or Unix milliseconds."""
+    if date_val > 10**11:
+        return datetime.fromtimestamp(date_val / 1000.0, tz=timezone.utc).year
+    if date_val > 10**8:
+        return datetime.fromtimestamp(date_val, tz=timezone.utc).year
+    return date_val // 10000
+
+
 def summarize_series(data, alpha_id="", periods_per_year=365.0):
     all_stats = Stats()
     period_stats = Stats()
@@ -123,13 +133,13 @@ def summarize_series(data, alpha_id="", periods_per_year=365.0):
     reset_stats(period_stats)
     all_stats.id = alpha_id
     period_stats.id = alpha_id
-    date_gap_threshold = 8000
 
     for daily in data:
         add_daily(daily, all_stats)
-        if (period_stats.num > 0) and (daily[0] > period_stats.end + date_gap_threshold):
+        if (period_stats.num > 0) and (_get_period_year(daily[0]) != _get_period_year(period_stats.end)):
             print_summary(period_stats, periods_per_year=periods_per_year)
             reset_stats(period_stats)
+            period_stats.id = alpha_id
         add_daily(daily, period_stats)
 
     print_summary(period_stats, periods_per_year=periods_per_year)
