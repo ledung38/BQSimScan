@@ -166,3 +166,4 @@ if __name__ == "__main__":
     else:
         data = load_pnl_file(args.target)
         summarize_series(data, alpha_id=os.path.basename(args.target), periods_per_year=args.periods_per_year)
+ 
