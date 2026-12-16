@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+  <Params
+    data_dir="{cache_dir}"
+    start_date="{start_date}"
+    end_date="{end_date}"
+    back_days="{back_days}"
+    interval="daily"
+    daily_start_time="000000"
+    delay="{delay}"
+  />
+
+  <DataPool>
+    <Data id="BaseData"
+      processor="data_loader/binance_base_data_loader_v3.py"
+      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8"
+      exclude_stablecoins="true"
+      data_path="{data_path}"
+    />
+
+    <Data id="ALL" processor="data_loader/top_liquid_univ.py" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="TOP100" processor="data_loader/top_liquid_univ.py" size="100" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="TOP50" processor="data_loader/top_liquid_univ.py" size="50" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="TOP30" processor="data_loader/top_liquid_univ.py" size="30" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="TOP20" processor="data_loader/top_liquid_univ.py" size="20" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="TOP10" processor="data_loader/top_liquid_univ.py" size="10" days="{univ_days}" min_adv="{min_adv}"/>
+    <Data id="Return" processor="data_loader/dl_return.py" days="1"/>
+    <Data id="Return7" processor="data_loader/dl_return.py" days="7"/>
+    <Data id="Derivatives" processor="data_loader/derivatives_loader.py" data_path="bluequant_derivatives/1d"/>
+  </DataPool>
+
+  <Simulation>
+    <TradeModules>
+      <Trade id="trade_at_close" processor="trade/tradesimple.py" output_dir="{pnl_dir}" fee_bps="{fee_bps}"/>
+      {extra_trade_modules}
+    </TradeModules>
+
+    <AlphaModules>
+      <Alpha id="{alpha_id}"
+        processor="{alpha_processor}"
+        universe="{universe}"
+        booksize="{booksize}"
+        {extra_alpha_attrs}
+      >
+        <Transforms>
+          <Transform processor="transformers/alpha_long_only.py" max_weight="{max_weight}"/>
+        </Transforms>
+      </Alpha>
+    </AlphaModules>
+  </Simulation>
+</BSim_Config>

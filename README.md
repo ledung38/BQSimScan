@@ -193,28 +193,34 @@ Thay thẻ `<Data id="BaseData" ...>` bằng `intraday_base_data_loader.py` — 
 
 ## 6. Xem Thống Kê PnL & Vẽ Biểu Đồ Lợi Nhuận
 
+> **Lưu ý về thư mục chạy & dấu gạch chéo `/`**:
+> - Dùng dấu gạch chéo `/` (hoạt động tốt trên cả **PowerShell** lẫn **Git Bash / UCRT64**; trong Git Bash, dấu `\` sẽ bị hiểu là ký tự escape).
+> - Khi đã kích hoạt `(.venv)` (IDE tự kích hoạt nhờ `.vscode/settings.json`), đứng ở **thư mục gốc repo (`BQSimScan`)** và chạy trực tiếp `python ...`.
+
 ### 6.1. Xem bảng tổng hợp (`pnl_summary.py`)
 
-```powershell
-cd alphas
-
+```bash
+# Chạy từ thư mục gốc BQSimScan (khuyên dùng)
 # Khung Daily (mặc định --periods-per-year 365)
-python ..\alpha-tools\pnl_summary.py pnl/alpha6_spot_0
+python alpha-tools/pnl_summary.py alphas/pnl/alpha6_spot_0
 
-# Xem tất cả file trong thư mục pnl/
-python ..\alpha-tools\pnl_summary.py pnl
+# Xem tất cả file trong thư mục alphas/pnl/
+python alpha-tools/pnl_summary.py alphas/pnl
 
 # Khung Intraday (vd 1h = 8760, 15m = 35040, 5m = 105120)
-python ..\alpha-tools\pnl_summary.py pnl/my_1h_alpha --periods-per-year 8760
+python alpha-tools/pnl_summary.py alphas/pnl/my_1h_alpha --periods-per-year 8760
 ```
+
+_(Nếu bạn đã `cd alphas` vào trong thư mục `alphas`, khi đó dùng `python ../alpha-tools/pnl_summary.py pnl/alpha6_spot_0`.)_
 
 ### 6.2. Vẽ biểu đồ PnL (`pnl_plot.py`)
 
-```powershell
-cd alphas
-python ..\alpha-tools\pnl_plot.py pnl/alpha6_spot_0
+```bash
+# Chạy từ thư mục gốc BQSimScan
+python alpha-tools/pnl_plot.py alphas/pnl/alpha6_spot_0
+
 # So sánh nhiều alpha trên cùng đồ thị:
-python ..\alpha-tools\pnl_plot.py pnl/alpha6_spot_0 pnl/combo_spot_v1
+python alpha-tools/pnl_plot.py alphas/pnl/alpha6_spot_0 alphas/pnl/combo_spot_v1
 ```
 
 ---
@@ -227,3 +233,37 @@ python ..\alpha-tools\pnl_plot.py pnl/alpha6_spot_0 pnl/combo_spot_v1
   Remove-Item -Recurse -Force alphas\data
   ```
 - Nếu chạy **Combo (`AlphaDatabase`)**, sau khi rebuild `BaseData` (`data_version` thay đổi), cần chạy lại **Bước 1** để sinh lại `./pos_bin/` khớp với `data_version` mới.
+
+---
+
+## 8. Xem Summary & Biểu Đồ cho Alpha AI trong `research_factory`
+
+Khi `research_factory/evaluator.py` đánh giá alpha, file PnL chạy trong thư mục tạm và chỉ giữ lại OOS PnL tại `research_factory/pool/<interval>/pnl/<alpha_id>` nếu alpha đạt chuẩn **PROMOTED**.
+
+Để xem **bảng summary từng năm + chỉ số IS/OOS + biểu đồ Cumulative Return & Drawdown** cho **bất kỳ** `alpha_ai` nào trong `research_factory/alphas_generated/` (kể cả chưa PROMOTED), dùng script `research_factory/inspect_alpha.py` (tự động đọc `interval`, `universe`, `params` từ `research_factory/leaderboard.csv` và xuất file PnL ra `research_factory/pnl/<alpha_id>`):
+
+```bash
+# Chạy từ thư mục gốc BQSimScan (sau khi đã active .venv)
+# 1) Xem summary + mở cửa sổ biểu đồ (Full IS + OOS, có vạch chia IS | OOS)
+python research_factory/inspect_alpha.py alpha_ai_20261212_18
+
+# 2) So sánh nhiều alpha_ai trên cùng một biểu đồ
+python research_factory/inspect_alpha.py alpha_ai_20261212_17 alpha_ai_20261212_18 alpha_ai_20261212_19
+
+# 3) Chỉ xem summary và lưu ảnh biểu đồ PNG (không bật cửa sổ GUI)
+python research_factory/inspect_alpha.py alpha_ai_20261212_18 --no-plot --save research_factory/reports/alpha_18.png
+
+# 4) Chỉ chạy riêng giai đoạn OOS (hoặc IS)
+python research_factory/inspect_alpha.py alpha_ai_20261212_18 --period oos
+
+# 5) Sau khi đã xuất PnL ra research_factory/pnl/, có thể dùng lại pnl_summary / pnl_plot bình thường:
+python alpha-tools/pnl_summary.py research_factory/pnl/alpha_ai_20261212_18
+python alpha-tools/pnl_plot.py research_factory/pnl/alpha_ai_20261212_18
+```
+
+Với các alpha đã **PROMOTED**, có thể xem nhanh trực tiếp từ thư mục pool:
+
+```bash
+python alpha-tools/pnl_summary.py research_factory/pool/1d/pnl
+python alpha-tools/pnl_plot.py research_factory/pool/1d/pnl/<alpha_id>
+```

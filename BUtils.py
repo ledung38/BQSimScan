@@ -65,15 +65,13 @@ def get_basic_attrs(xml_node, global_data):
 def load_text_file(filename):
     lines = []
     try:
-        f = open(filename)
-        for line in f.readlines():
-            n = len(line)
-            if (n == 0): continue
-            if (line[n-1] == '\n'): line = line[0:n-1]
-            if (len(line) == 0): continue
-            lines.append(line)
-        f.close()
-    except:
+        with open(filename, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.rstrip("\r\n")
+                if not line:
+                    continue
+                lines.append(line)
+    except Exception:
         pass
     return lines
 
@@ -85,21 +83,18 @@ def load_array_from_text_file(filename, type):
 
 def save_text_file(filename, lines, fromLineIndex = 0):
     try:
-        if (fromLineIndex == 0):
-            f = open(filename, "w")
-        else:
-            f = open(filename, "a")
+        mode = "w" if fromLineIndex == 0 else "a"
         cc = 0
-        for i in range(fromLineIndex, len(lines)):
-            f.write(str(lines[i]))
-            f.write("\n")
-            cc += 1
-        f.close()
+        with open(filename, mode, encoding="utf-8") as f:
+            for i in range(fromLineIndex, len(lines)):
+                f.write(str(lines[i]))
+                f.write("\n")
+                cc += 1
         if (fromLineIndex == 0):
             print("Saved", filename, len(lines))
         else:
             print("Appended", filename, cc)
-    except:
+    except Exception:
         print("ERROR saving to file", filename)
     return lines
 

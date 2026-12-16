@@ -1,0 +1,109 @@
+"""
+Alpha AI 20261212_151: NEW BASE F77 — Fast 7d Leader Up-Volume Share Impulse (UV7 >= 0.728, 3d hold) + Ex-Leader All dvol60 k4.
+Archetype B: Very-short-term 7-day volume-buying impulse with 3-day hold paired with non-leader TOP30 dvol60 basket (no SMA filter).
+Spot Long-Only, strictly no look-ahead (all indexing <= di - delay).
+"""
+import numpy as np
+
+
+class Alpha:
+    def create(self, global_data, xml_node):
+        self.delay = int(xml_node.get("delay", 1))
+        self.uv_days = int(xml_node.get("uv_days", 7))
+        self.th = float(xml_node.get("th", 0.728))
+        self.hold_days = int(xml_node.get("hold_days", 3))
+        self.leader_liq_days = int(xml_node.get("leader_liq_days", 180))
+        self.vol_days = int(xml_node.get("vol_days", 60))
+        self.smooth_days = int(xml_node.get("smooth_days", 7))
+        self.top_k = int(xml_node.get("top_k", 4))
+        self.min_price = float(xml_node.get("min_price", 0.05))
+        self.close = global_data["close"]
+        self.quote_volume = global_data["quote_volume"]
+        self.valid30 = global_data["TOP30"]
+
+    def _find_leader(self, d, valid_row):
+        n_insts = len(self.alpha)
+        best_ii, best_qv = -1, -1.0
+        for ii in range(n_insts):
+            if not valid_row[ii]:
+                continue
+            c_now = float(self.close[d][ii])
+            if not np.isfinite(c_now) or c_now < self.min_price:
+                continue
+            q = self.quote_volume[d - self.leader_liq_days + 1 : d + 1, ii]
+            if np.all(np.isfinite(q)):
+                mq = float(np.median(q))
+                if mq > best_qv:
+                    best_qv, best_ii = mq, ii
+        return best_ii
+
+    def _upvol_share(self, t, leader):
+        w = self.uv_days + 1
+        c = self.close[t - w + 1 : t + 1, leader]
+        q = self.quote_volume[t - w + 1 : t + 1, leader]
+        if not (np.all(np.isfinite(c)) and np.all(c > 0) and np.all(np.isfinite(q))):
+            return 0.5
+        r = np.diff(c)
+        up = float(np.sum(np.where(r > 0.0, q[1:], 0.0)))
+        tot = float(np.sum(q[1:]))
+        return (up / tot) if tot > 1e-12 else 0.5
+
+    def _day_basket(self, t, leader, valid_row):
+        n_insts = len(self.alpha)
+        cands = []
+        win_len = self.vol_days + 1
+        for ii in range(n_insts):
+            if ii == leader or not valid_row[ii]:
+                continue
+            c = self.close[t - win_len + 1 : t + 1, ii]
+            if not np.all(np.isfinite(c)) or np.any(c <= 0) or float(c[-1]) < self.min_price:
+                continue
+            rets = np.diff(c) / np.maximum(c[:-1], 1e-12)
+            dn = np.minimum(rets, 0.0)
+            dvol = float(np.sqrt(np.mean(dn * dn)))
+            if not np.isfinite(dvol) or dvol <= 1e-6:
+                continue
+            q30 = float(np.nanmean(self.quote_volume[t - 29 : t + 1, ii]))
+            if not np.isfinite(q30) or q30 <= 0:
+                continue
+            cands.append((np.log1p(q30 / 1e6) / dvol, ii, 1.0 / max(dvol, 0.005)))
+        if len(cands) < 2:
+            return {}
+        cands.sort(key=lambda x: x[0], reverse=True)
+        picked = cands[: self.top_k]
+        tot = sum(x[2] for x in picked)
+        if tot <= 1e-12:
+            return {}
+        return {ii: iv / tot for _, ii, iv in picked}
+
+    def generate(self, di):
+        d = di - self.delay
+        min_req = max(self.uv_days + self.hold_days, self.leader_liq_days, self.vol_days + self.smooth_days) + 5
+        if d < min_req:
+            return
+
+        leader = self._find_leader(d, self.valid30[di])
+        if leader < 0:
+            return
+
+        regime_on = False
+        for k in range(self.hold_days):
+            if self._upvol_share(d - k, leader) >= self.th:
+                regime_on = True
+                break
+        if not regime_on:
+            return
+
+        acc = {}
+        n_ok = 0
+        for s in range(self.smooth_days):
+            t_b = d - s
+            b = self._day_basket(t_b, leader, self.valid30[t_b + 1])
+            if b:
+                n_ok += 1
+                for ii, w in b.items():
+                    acc[ii] = acc.get(ii, 0.0) + w
+        if n_ok == 0:
+            return
+        for ii, w in acc.items():
+            self.alpha[ii] = w / n_ok
