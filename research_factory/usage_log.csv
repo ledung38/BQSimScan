@@ -16,3 +16,11 @@ timestamp_utc,session_type,interval,alphas_tested,brief_est_tokens,note
 2026-12-14T13:52:06Z,zero_token_prep,1d,0,700,report=daily_1d_20261214.md
 2026-12-14T13:52:06Z,zero_token_prep,1h,0,467,report=daily_1h_20261214.md
 2026-12-14T14:12:02Z,zero_token_prep,1d,0,694,report=daily_1d_20261214.md
+2026-12-18T08:40:53Z,zero_token_prep,1d,0,719,report=daily_1d_20261218.md
+2026-12-18T08:54:29Z,zero_token_prep,1d,0,606,report=daily_1d_20261218.md
+2026-12-18T08:54:29Z,zero_token_prep,1h,0,488,report=daily_1h_20261218.md
+2026-12-18T09:05:54Z,zero_token_prep,1d,0,758,report=daily_1d_20261218.md
+2026-12-18T09:05:54Z,zero_token_prep,1h,0,598,report=daily_1h_20261218.md
+2026-12-18T09:06:13Z,zero_token_prep,1d,0,763,report=daily_1d_20261218.md
+2026-12-18T09:21:16Z,zero_token_prep,1d,0,763,report=daily_1d_20261218.md
+2026-12-18T09:21:16Z,zero_token_prep,1h,0,598,report=daily_1h_20261218.md

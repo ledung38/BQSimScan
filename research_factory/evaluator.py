@@ -25,12 +25,11 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from research_factory.portfolio_combiner import compute_marginal_contribution
-
-
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
+
+from research_factory.portfolio_combiner import compute_marginal_contribution
 
 FACTORY_DIR = os.path.join(REPO_ROOT, "research_factory")
 CONFIG_PATH = os.path.join(FACTORY_DIR, "config.json")
@@ -76,8 +75,12 @@ def get_available_dates(data_path):
     return dates
 
 
-def compute_is_oos_windows(avail_dates, back_days, is_days, oos_days):
-    """Compute [is_start, is_end] and [oos_start, oos_end] as YYYYMMDD ints from available dates."""
+def compute_is_oos_windows(avail_dates, back_days, is_days, oos_days, holdout_days=0):
+    """
+    Compute [is_start, is_end], [oos_start, oos_end], and optional locked [holdout_start, holdout_end]
+    as YYYYMMDD ints from available dates.
+    When holdout_days > 0, the final `holdout_days` are strictly reserved as an untouched Lockbox.
+    """
     if not avail_dates:
         raise ValueError("No CSV data files found in data_path.")
 
@@ -85,23 +88,36 @@ def compute_is_oos_windows(avail_dates, back_days, is_days, oos_days):
     earliest_dt = datetime.strptime(str(avail_dates[0]), "%Y%m%d").date()
     min_sim_dt = earliest_dt + timedelta(days=back_days + 5)
 
-    oos_end_dt = latest_dt
+    holdout_days = int(holdout_days or 0)
+    if holdout_days > 0:
+        holdout_end_dt = latest_dt
+        holdout_start_dt = holdout_end_dt - timedelta(days=holdout_days)
+        oos_end_dt = holdout_start_dt - timedelta(days=1)
+    else:
+        holdout_start_dt = None
+        holdout_end_dt = None
+        oos_end_dt = latest_dt
+
     oos_start_dt = oos_end_dt - timedelta(days=oos_days)
     is_end_dt = oos_start_dt - timedelta(days=1)
     is_start_dt = max(min_sim_dt, is_end_dt - timedelta(days=is_days))
 
-    if is_start_dt >= is_end_dt or oos_start_dt >= oos_end_dt:
+    if is_start_dt >= is_end_dt or oos_start_dt >= oos_end_dt or (holdout_days > 0 and holdout_start_dt >= holdout_end_dt):
         raise ValueError(
-            f"Not enough history for back_days={back_days}, is_days={is_days}, oos_days={oos_days}. "
+            f"Not enough history for back_days={back_days}, is_days={is_days}, oos_days={oos_days}, holdout_days={holdout_days}. "
             f"Available: {avail_dates[0]}..{avail_dates[-1]}"
         )
 
-    return {
+    res = {
         "is_start": int(is_start_dt.strftime("%Y%m%d")),
         "is_end": int(is_end_dt.strftime("%Y%m%d")),
         "oos_start": int(oos_start_dt.strftime("%Y%m%d")),
         "oos_end": int(oos_end_dt.strftime("%Y%m%d")),
     }
+    if holdout_days > 0:
+        res["holdout_start"] = int(holdout_start_dt.strftime("%Y%m%d"))
+        res["holdout_end"] = int(holdout_end_dt.strftime("%Y%m%d"))
+    return res
 
 
 def load_pnl_series(pnl_file):
@@ -136,6 +152,7 @@ def compute_metrics(rows, periods_per_year, booksize=1e6):
             "sharpe": 0.0,
             "ir_bar": 0.0,
             "ret_pct": 0.0,
+            "ret_on_invested_pct": 0.0,
             "max_dd_pct": 100.0,
             "tvr_pct": 0.0,
             "active_ratio": 0.0,
@@ -152,8 +169,11 @@ def compute_metrics(rows, periods_per_year, booksize=1e6):
     sharpe = ir_bar * math.sqrt(float(periods_per_year))
 
     avg_book = float(np.mean(books))
-    denom_book = avg_book if avg_book > 1e-9 else float(booksize)
-    ret_pct = (avg_pnl / denom_book) * float(periods_per_year) * 100.0
+    capital = float(booksize) if booksize and float(booksize) > 1e-9 else (avg_book if avg_book > 1e-9 else 1.0)
+    denom_book = avg_book if avg_book > 1e-9 else capital
+    # Ret% is computed on allocated capital (booksize) to stay strictly consistent with MaxDD%
+    ret_pct = (avg_pnl / capital) * float(periods_per_year) * 100.0
+    ret_on_invested_pct = (avg_pnl / avg_book) * float(periods_per_year) * 100.0 if avg_book > 1e-9 else 0.0
     tvr_pct = (float(np.mean(trades)) / denom_book) * 100.0
     active_ratio = float(np.mean(books > 1e-6))
 
@@ -161,13 +181,14 @@ def compute_metrics(rows, periods_per_year, booksize=1e6):
     cum_pnl = np.cumsum(pnls)
     running_peak = np.maximum.accumulate(np.concatenate(([0.0], cum_pnl)))[1:]
     drawdowns = running_peak - cum_pnl
-    max_dd_pct = (float(np.max(drawdowns)) / float(booksize)) * 100.0 if booksize > 0 else 0.0
+    max_dd_pct = (float(np.max(drawdowns)) / capital) * 100.0 if capital > 0 else 0.0
 
     return {
         "bars": n,
         "sharpe": round(sharpe, 4),
         "ir_bar": round(ir_bar, 5),
         "ret_pct": round(ret_pct, 2),
+        "ret_on_invested_pct": round(ret_on_invested_pct, 2),
         "max_dd_pct": round(max_dd_pct, 2),
         "tvr_pct": round(tvr_pct, 2),
         "active_ratio": round(active_ratio, 4),
@@ -319,15 +340,26 @@ def _build_perturbed_param_variants(params_str, pct=0.15, max_params=2):
 
 
 def check_param_stability(
-    tmpdir, template_path, base_values, windows, params_str, periods_per_year, booksize, base_oos_sharpe, pct=0.15
+    tmpdir,
+    template_path,
+    base_values,
+    windows,
+    params_str,
+    periods_per_year,
+    booksize,
+    base_oos_sharpe,
+    pct=0.15,
+    base_rows_oos=None,
 ):
     """Layer 2c: Perturb numeric --params by +/- pct on OOS to verify plateau stability (anti-peak-overfit)."""
     variants = _build_perturbed_param_variants(params_str, pct=pct, max_params=2)
     if not variants:
-        return {"skipped": True, "variants": [], "avg_oos_sharpe": base_oos_sharpe, "ratio": 1.0}
+        return {"skipped": True, "variants": [], "avg_oos_sharpe": base_oos_sharpe, "ratio": 1.0, "all_identical": False}
 
+    base_pnls = np.array([r[4] for r in base_rows_oos], dtype=np.float64) if base_rows_oos else None
     sharpes = []
     details = []
+    identical_count = 0
     for i, (label, pert_attrs) in enumerate(variants):
         p_dir = os.path.join(tmpdir, f"pnl_stab_{i}").replace("\\", "/")
         os.makedirs(p_dir, exist_ok=True)
@@ -348,21 +380,31 @@ def check_param_stability(
             )
         rc, _, _ = run_bsim_xml(xml_p)
         pf = os.path.join(p_dir, base_values["alpha_id"])
+        is_identical = False
         if rc == 0 and os.path.isfile(pf):
-            m = compute_metrics(load_pnl_series(pf), periods_per_year, booksize=booksize)
+            pert_rows = load_pnl_series(pf)
+            m = compute_metrics(pert_rows, periods_per_year, booksize=booksize)
             sh = m["sharpe"]
+            if base_pnls is not None and len(pert_rows) == len(base_pnls):
+                pert_pnls = np.array([r[4] for r in pert_rows], dtype=np.float64)
+                if np.allclose(base_pnls, pert_pnls, rtol=1e-6, atol=1e-4):
+                    is_identical = True
         else:
             sh = 0.0
+        if is_identical:
+            identical_count += 1
         sharpes.append(sh)
-        details.append({"param": label, "oos_sharpe": sh})
+        details.append({"param": label, "oos_sharpe": sh, "identical": is_identical})
 
     avg_sh = float(np.mean(sharpes)) if sharpes else 0.0
     ratio = (avg_sh / base_oos_sharpe) if base_oos_sharpe > 1e-9 else 0.0
+    all_identical = bool(details) and (identical_count == len(details))
     return {
         "skipped": False,
         "variants": details,
         "avg_oos_sharpe": round(avg_sh, 4),
         "ratio": round(ratio, 4),
+        "all_identical": all_identical,
     }
 
 
@@ -425,6 +467,11 @@ def check_lookahead_in_process(xml_path, alpha_path, alpha_id, universe, extra_a
             k for k in ("open", "high", "low", "close", "volume", "quote_volume", "Return", "Return7", "funding_rate", "open_interest")
             if k in global_data and isinstance(global_data[k], np.ndarray)
         ]
+        # Universe masks (top_liquid_univ.py) compute valid[di] from bars 0..di-1, so rows > di are strictly future
+        univ_keys = [
+            k for k in ("ALL", "TOP100", "TOP50", "TOP30", "TOP20", "TOP10")
+            if k in global_data and isinstance(global_data[k], np.ndarray)
+        ]
 
         raw_pairs = getattr(global_data, "_BDict__pairs", global_data)
         for di in sample_dis:
@@ -436,6 +483,11 @@ def check_lookahead_in_process(xml_path, alpha_path, alpha_id, universe, extra_a
                     if cutoff + 1 < arr.shape[0]:
                         # Perturb future rows dramatically to expose any future indexing or full-array stats
                         arr[cutoff + 1 :] = np.where(np.isfinite(arr[cutoff + 1 :]), arr[cutoff + 1 :] * 3.7 + 123.45, 999.0)
+                    perturbed_gd[k] = arr
+                elif k in univ_keys:
+                    arr = np.array(v, copy=True)
+                    if di + 1 < arr.shape[0]:
+                        arr[di + 1 :] = ~arr[di + 1 :]
                     perturbed_gd[k] = arr
                 else:
                     perturbed_gd[k] = v
@@ -494,6 +546,8 @@ def evaluate_alpha(
     hypothesis="",
     skip_lookahead=False,
     skip_stability=False,
+    eval_holdout=False,
+    audit_only=False,
     config=None,
     date_overrides=None,
 ):
@@ -504,6 +558,7 @@ def evaluate_alpha(
     icfg = cfg["intervals"][interval]
     spot = cfg["spot_constraints"]
     gate = cfg["promotion_gate"]
+    persist = (lambda _r: None) if audit_only else _persist_result
 
     abs_alpha = os.path.abspath(alpha_path)
     if not os.path.isfile(abs_alpha):
@@ -519,7 +574,13 @@ def evaluate_alpha(
     if date_overrides:
         windows = date_overrides
     else:
-        windows = compute_is_oos_windows(avail_dates, icfg["back_days"], icfg["is_days"], icfg["oos_days"])
+        windows = compute_is_oos_windows(
+            avail_dates,
+            icfg["back_days"],
+            icfg["is_days"],
+            icfg["oos_days"],
+            holdout_days=int(icfg.get("holdout_days", 0)),
+        )
 
     template_path = os.path.join(REPO_ROOT, icfg["template"])
     cache_dir = os.path.join(FACTORY_DIR, "cache", interval).replace("\\", "/")
@@ -591,7 +652,7 @@ def evaluate_alpha(
             if not ok_la:
                 result["status"] = "FAIL_LOOKAHEAD"
                 result["reason"] = msg_la
-                _persist_result(result)
+                persist(result)
                 return result
 
         # Layer 1: In-Sample Backtest
@@ -600,7 +661,7 @@ def evaluate_alpha(
         if rc != 0 or not os.path.isfile(pnl_is_file):
             result["status"] = "FAIL_RUNTIME"
             result["reason"] = (err or out or "BSim IS failed")[-400:].strip()
-            _persist_result(result)
+            persist(result)
             return result
 
         rows_is = load_pnl_series(pnl_is_file)
@@ -610,16 +671,16 @@ def evaluate_alpha(
         if m_is["active_ratio"] < gate["min_active_ratio"]:
             result["status"] = "FAIL_IS"
             result["reason"] = f"Low IS active_ratio {m_is['active_ratio']} < {gate['min_active_ratio']}"
-            _persist_result(result)
+            persist(result)
             return result
 
         if m_is["sharpe"] < gate["min_sharpe_is"]:
             result["status"] = "FAIL_IS"
             result["reason"] = f"IS Sharpe {m_is['sharpe']} < {gate['min_sharpe_is']}"
-            _persist_result(result)
+            persist(result)
             return result
 
-        # Layer 2: Out-of-Sample Backtest
+        # Layer 2: Out-of-Sample (Validation) Backtest
         xml_oos_path = os.path.join(tmpdir, "run_oos.xml")
         save_pos_tag = f'<Trade id="save_pos" processor="trade/save_alpha_pos.py" output_dir="{pos_oos_dir}"/>'
         with open(xml_oos_path, "w", encoding="utf-8") as f:
@@ -641,7 +702,7 @@ def evaluate_alpha(
         if rc_oos != 0 or not os.path.isfile(pnl_oos_file):
             result["status"] = "FAIL_RUNTIME"
             result["reason"] = (err_oos or out_oos or "BSim OOS failed")[-400:].strip()
-            _persist_result(result)
+            persist(result)
             return result
 
         rows_oos = load_pnl_series(pnl_oos_file)
@@ -658,6 +719,31 @@ def evaluate_alpha(
         result["oos"] = m_oos
         result["oos_recent"] = m_recent
         result["wf"] = wf_info
+
+        # Optional Holdout Lockbox evaluation (human/audit only via --eval-holdout)
+        if eval_holdout and windows.get("holdout_start") and windows.get("holdout_end"):
+            pnl_ho_dir = os.path.join(tmpdir, "pnl_holdout").replace("\\", "/")
+            os.makedirs(pnl_ho_dir, exist_ok=True)
+            xml_ho_path = os.path.join(tmpdir, "run_holdout.xml")
+            with open(xml_ho_path, "w", encoding="utf-8") as f:
+                f.write(
+                    render_xml(
+                        template_path,
+                        {
+                            **base_values,
+                            "start_date": windows["holdout_start"],
+                            "end_date": windows["holdout_end"],
+                            "pnl_dir": pnl_ho_dir,
+                            "extra_trade_modules": "",
+                        },
+                    )
+                )
+            rc_ho, _, _ = run_bsim_xml(xml_ho_path)
+            pnl_ho_file = os.path.join(pnl_ho_dir, alpha_id)
+            if rc_ho == 0 and os.path.isfile(pnl_ho_file):
+                result["holdout"] = compute_metrics(
+                    load_pnl_series(pnl_ho_file), icfg["periods_per_year"], booksize=spot["booksize"]
+                )
 
         oos_reasons = []
         if m_oos["active_ratio"] < gate["min_active_ratio"]:
@@ -685,7 +771,7 @@ def evaluate_alpha(
         if oos_reasons:
             result["status"] = "FAIL_OOS"
             result["reason"] = "; ".join(oos_reasons)
-            _persist_result(result)
+            persist(result)
             return result
 
         # Layer 3: Pool Correlation & Marginal Portfolio Impact
@@ -704,47 +790,62 @@ def evaluate_alpha(
         if max_corr >= gate["max_corr_with_pool"]:
             result["status"] = "FAIL_CORR"
             result["reason"] = f"Corr {max_corr} >= {gate['max_corr_with_pool']} with {most_corr_id}"
-            _persist_result(result)
+            persist(result)
             return result
 
         # Layer 2c: Parameter Perturbation Stability Check (only for promotion finalists!)
-        if not skip_stability and params_str.strip():
+        if not skip_stability:
             stab_pct = float(gate.get("param_perturb_pct", 0.15))
             stab_min_ratio = float(gate.get("param_stability_ratio", 0.50))
-            stab = check_param_stability(
-                tmpdir,
-                template_path,
-                base_values,
-                windows,
-                params_str,
-                icfg["periods_per_year"],
-                spot["booksize"],
-                m_oos["sharpe"],
-                pct=stab_pct,
-            )
-            result["stability"] = stab
-            if (not stab["skipped"]) and stab["ratio"] < stab_min_ratio:
+            require_params = bool(gate.get("require_params_for_stability", True))
+            variants_preview = _build_perturbed_param_variants(params_str, pct=stab_pct, max_params=2)
+            if require_params and not variants_preview:
                 result["status"] = "FAIL_STABILITY"
-                result["reason"] = (
-                    f"Param stability ratio {stab['ratio']} < {stab_min_ratio} "
-                    f"(avg_pert_oos={stab['avg_oos_sharpe']} vs base={m_oos['sharpe']})"
-                )
-                _persist_result(result)
+                result["reason"] = "Missing numeric --params (hardcoded parameters bypass stability check)"
+                persist(result)
                 return result
+            if variants_preview:
+                stab = check_param_stability(
+                    tmpdir,
+                    template_path,
+                    base_values,
+                    windows,
+                    params_str,
+                    icfg["periods_per_year"],
+                    spot["booksize"],
+                    m_oos["sharpe"],
+                    pct=stab_pct,
+                    base_rows_oos=rows_oos,
+                )
+                result["stability"] = stab
+                if stab.get("all_identical"):
+                    result["status"] = "FAIL_STABILITY"
+                    result["reason"] = "Param perturbation had zero effect (params unused or hardcoded in alpha)"
+                    persist(result)
+                    return result
+                if (not stab["skipped"]) and stab["ratio"] < stab_min_ratio:
+                    result["status"] = "FAIL_STABILITY"
+                    result["reason"] = (
+                        f"Param stability ratio {stab['ratio']} < {stab_min_ratio} "
+                        f"(avg_pert_oos={stab['avg_oos_sharpe']} vs base={m_oos['sharpe']})"
+                    )
+                    persist(result)
+                    return result
 
         # PROMOTED!
-        os.makedirs(pool_pnl_dir, exist_ok=True)
-        os.makedirs(pool_alpha_dir, exist_ok=True)
-        os.makedirs(pool_pos_dir, exist_ok=True)
-        shutil.copy2(abs_alpha, os.path.join(pool_alpha_dir, f"{alpha_id}.py"))
-        shutil.copy2(pnl_oos_file, os.path.join(pool_pnl_dir, alpha_id))
-        pos_src = os.path.join(pos_oos_dir, alpha_id)
-        if os.path.isfile(pos_src):
-            shutil.copy2(pos_src, os.path.join(pool_pos_dir, alpha_id))
+        if not audit_only:
+            os.makedirs(pool_pnl_dir, exist_ok=True)
+            os.makedirs(pool_alpha_dir, exist_ok=True)
+            os.makedirs(pool_pos_dir, exist_ok=True)
+            shutil.copy2(abs_alpha, os.path.join(pool_alpha_dir, f"{alpha_id}.py"))
+            shutil.copy2(pnl_oos_file, os.path.join(pool_pnl_dir, alpha_id))
+            pos_src = os.path.join(pos_oos_dir, alpha_id)
+            if os.path.isfile(pos_src):
+                shutil.copy2(pos_src, os.path.join(pool_pos_dir, alpha_id))
 
         result["status"] = "PROMOTED"
         result["reason"] = "Passed all layers (Anti-Lookahead, IS, OOS+WF, Corr, Stability)"
-        _persist_result(result)
+        persist(result)
         return result
 
 
@@ -787,6 +888,8 @@ def main():
     parser.add_argument("--hypothesis", default="", help="Short hypothesis description for research log")
     parser.add_argument("--skip-lookahead", action="store_true", help="Skip Layer 0 check (not recommended)")
     parser.add_argument("--skip-stability", action="store_true", help="Skip Layer 2c param stability perturbation check")
+    parser.add_argument("--eval-holdout", action="store_true", help="Also evaluate on locked Holdout window (human audit only)")
+    parser.add_argument("--audit-only", action="store_true", help="Do not write to leaderboard, log, or pool/")
     args = parser.parse_args()
 
     res = evaluate_alpha(
@@ -798,12 +901,15 @@ def main():
         hypothesis=args.hypothesis,
         skip_lookahead=args.skip_lookahead,
         skip_stability=args.skip_stability,
+        eval_holdout=args.eval_holdout,
+        audit_only=args.audit_only,
     )
     # Compact JSON output for low-token consumption
     compact = {
         "alpha_id": res["alpha_id"],
         "status": res["status"],
         "reason": res["reason"],
+        "windows": res["windows"],
         "is": res["is"],
         "oos": res["oos"],
         "oos_recent": res.get("oos_recent", {}),
@@ -813,6 +919,8 @@ def main():
         "portfolio_impact": res.get("portfolio_impact", {}),
         "stability": res.get("stability", {}),
     }
+    if args.eval_holdout and "holdout" in res:
+        compact["holdout"] = res["holdout"]
     print(json.dumps(compact, ensure_ascii=False))
 
 

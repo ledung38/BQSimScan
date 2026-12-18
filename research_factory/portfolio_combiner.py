@@ -9,6 +9,7 @@ Pairwise Correlation Matrix, and Marginal Contribution (delta_sharpe, delta_dd)
 of adding a new candidate alpha to the pool.
 """
 import argparse
+from datetime import datetime, timedelta
 import json
 import math
 import os
@@ -20,7 +21,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from research_factory.data_sync import load_config
+from research_factory.data_sync import get_available_dates, load_config
 
 FACTORY_DIR = os.path.join(REPO_ROOT, "research_factory")
 
@@ -56,21 +57,39 @@ def _metrics_from_arrays(ts_arr, book_arr, pnl_arr, periods_per_year, booksize=1
     sharpe = (avg_p / std_p) * math.sqrt(periods_per_year) if std_p > 1e-12 else 0.0
     active_ratio = float(np.mean(book_arr > 1e-6))
     avg_book = float(np.mean(book_arr))
-    denom = avg_book if avg_book > 1e-6 else booksize
-    ret_pct = (avg_p / denom) * periods_per_year * 100.0
+    capital = float(booksize) if booksize > 1e-6 else (avg_book if avg_book > 1e-6 else 1.0)
+    ret_pct = (avg_p / capital) * periods_per_year * 100.0
+    ret_on_invested_pct = (avg_p / avg_book) * periods_per_year * 100.0 if avg_book > 1e-6 else 0.0
     cum = np.cumsum(pnl_arr)
     peak = np.maximum.accumulate(np.concatenate(([0.0], cum)))[1:]
-    max_dd_pct = float(np.max(peak - cum)) / booksize * 100.0
+    max_dd_pct = float(np.max(peak - cum)) / capital * 100.0
     return {
         "bars": n,
         "sharpe": round(sharpe, 4),
         "ret_pct": round(ret_pct, 2),
+        "ret_on_invested_pct": round(ret_on_invested_pct, 2),
         "max_dd_pct": round(max_dd_pct, 2),
         "active_ratio": round(active_ratio, 4),
     }
 
 
-def load_pool_series(interval="1d"):
+def _get_oos_end_cutoff(interval="1d", config=None):
+    """Return YYYYMMDD int for Val(OOS) end when holdout_days > 0, preventing Holdout Lockbox leakage."""
+    cfg = config or load_config()
+    icfg = cfg.get("intervals", {}).get(interval, {})
+    holdout_days = int(icfg.get("holdout_days", 0) or 0)
+    if holdout_days <= 0:
+        return None
+    data_path = os.path.join(REPO_ROOT, icfg.get("data_path", ""))
+    avail = get_available_dates(data_path)
+    if not avail:
+        return None
+    latest_dt = datetime.strptime(str(avail[-1]), "%Y%m%d").date()
+    oos_end_dt = latest_dt - timedelta(days=holdout_days + 1)
+    return int(oos_end_dt.strftime("%Y%m%d"))
+
+
+def load_pool_series(interval="1d", config=None, enforce_oos_cutoff=True):
     """Load dict of {alpha_id: rows} for all alphas currently in pool/<interval>/pnl/."""
     pool_dir = os.path.join(FACTORY_DIR, "pool", interval)
     pnl_dir = os.path.join(pool_dir, "pnl")
@@ -82,6 +101,7 @@ def load_pool_series(interval="1d"):
         if os.path.isdir(alpha_dir)
         else None
     )
+    oos_cutoff = _get_oos_end_cutoff(interval=interval, config=config) if enforce_oos_cutoff else None
     series = {}
     for fname in sorted(os.listdir(pnl_dir)):
         fpath = os.path.join(pnl_dir, fname)
@@ -90,6 +110,8 @@ def load_pool_series(interval="1d"):
         if valid_ids is not None and fname not in valid_ids:
             continue
         rows = _load_pnl_rows(fpath)
+        if oos_cutoff is not None:
+            rows = [r for r in rows if int(str(r[0])[:8]) <= oos_cutoff]
         if rows:
             series[fname] = rows
     return series
@@ -125,7 +147,7 @@ def evaluate_pool(interval="1d", config=None):
     periods_per_year = icfg["periods_per_year"]
     booksize = float(spot["booksize"])
 
-    series = load_pool_series(interval)
+    series = load_pool_series(interval, config=cfg)
     if not series:
         return {"interval": interval, "count": 0, "alphas": [], "equal_weight": {}, "inv_vol": {}, "avg_corr": 0.0, "corr_matrix": {}}
 
@@ -189,6 +211,95 @@ def evaluate_pool(interval="1d", config=None):
     }
 
 
+def _find_worst_drawdown_windows(ts_arr, pnl_arr, booksize=1_000_000.0, top_k=2):
+    """Find top_k non-overlapping peak-to-trough drawdown windows from a PnL array."""
+    n = len(pnl_arr)
+    if n < 2 or booksize <= 1e-6:
+        return []
+    cum = np.cumsum(pnl_arr)
+    peak_val = 0.0
+    peak_idx = -1
+    windows = []
+    cur_max_dd = 0.0
+    cur_trough_idx = -1
+
+    for i in range(n):
+        if cum[i] >= peak_val:
+            if cur_max_dd > 1e-6 and cur_trough_idx >= 0:
+                start_i = max(0, peak_idx + 1)
+                windows.append({
+                    "start": int(ts_arr[start_i]),
+                    "end": int(ts_arr[cur_trough_idx]),
+                    "dd_pct": round(float(cur_max_dd / booksize * 100.0), 2),
+                })
+            peak_val = float(cum[i])
+            peak_idx = i
+            cur_max_dd = 0.0
+            cur_trough_idx = -1
+        else:
+            dd = peak_val - float(cum[i])
+            if dd > cur_max_dd:
+                cur_max_dd = dd
+                cur_trough_idx = i
+
+    if cur_max_dd > 1e-6 and cur_trough_idx >= 0:
+        start_i = max(0, peak_idx + 1)
+        windows.append({
+            "start": int(ts_arr[start_i]),
+            "end": int(ts_arr[cur_trough_idx]),
+            "dd_pct": round(float(cur_max_dd / booksize * 100.0), 2),
+        })
+
+    windows.sort(key=lambda w: w["dd_pct"], reverse=True)
+    return windows[:top_k]
+
+
+def analyze_pool_weaknesses(interval="1d", config=None, top_k=2):
+    """
+    Identify concrete weaknesses of the current promoted EW pool on OOS:
+      - idle_pct: % of bars the combined pool sits completely in cash
+      - avg_active_ratio: average active_ratio across individual pool alphas
+      - worst_drawdowns: top_k worst peak-to-trough drawdown periods
+      - worst_months: top_k worst calendar months (YYYY-MM) by return on booksize
+    """
+    cfg = config or load_config()
+    booksize = float(cfg["spot_constraints"]["booksize"])
+    series = load_pool_series(interval, config=cfg)
+    if not series:
+        return {"count": 0, "idle_pct": 100.0, "avg_active_ratio": 0.0, "worst_drawdowns": [], "worst_months": []}
+
+    all_ts, pnl_mat, book_mat, aids = _align_series(series)
+    ts_arr = np.array(all_ts, dtype=np.int64)
+    P = np.vstack([pnl_mat[a] for a in aids])
+    B = np.vstack([book_mat[a] for a in aids])
+
+    ew_pnl = np.mean(P, axis=0)
+    ew_book = np.mean(B, axis=0)
+    idle_pct = round(float(np.mean(ew_book <= 1e-6)) * 100.0, 1)
+    avg_active = round(float(np.mean(B > 1e-6)), 4)
+
+    worst_dds = _find_worst_drawdown_windows(ts_arr, ew_pnl, booksize=booksize, top_k=top_k)
+
+    monthly_pnl = {}
+    for ts, p in zip(all_ts, ew_pnl):
+        s = str(ts)
+        ym = f"{s[:4]}-{s[4:6]}" if len(s) >= 6 else s
+        monthly_pnl[ym] = monthly_pnl.get(ym, 0.0) + float(p)
+    worst_months = [
+        {"month": ym, "ret_pct": round(val / booksize * 100.0, 2)}
+        for ym, val in sorted(monthly_pnl.items(), key=lambda kv: kv[1])
+        if val < 0.0
+    ][:top_k]
+
+    return {
+        "count": len(aids),
+        "idle_pct": idle_pct,
+        "avg_active_ratio": avg_active,
+        "worst_drawdowns": worst_dds,
+        "worst_months": worst_months,
+    }
+
+
 def compute_marginal_contribution(candidate_rows, interval="1d", exclude_id=None, config=None):
     """Measure delta Sharpe and delta MaxDD of adding candidate_rows to the equal-weight pool."""
     cfg = config or load_config()
@@ -196,7 +307,7 @@ def compute_marginal_contribution(candidate_rows, interval="1d", exclude_id=None
     booksize = float(cfg["spot_constraints"]["booksize"])
     periods_per_year = icfg["periods_per_year"]
 
-    series = load_pool_series(interval)
+    series = load_pool_series(interval, config=cfg)
     if exclude_id and exclude_id in series:
         del series[exclude_id]
     if not series or not candidate_rows:

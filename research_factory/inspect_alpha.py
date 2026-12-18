@@ -113,14 +113,25 @@ def run_and_export_pnl(spec, period, cfg, out_dir):
     spot = cfg["spot_constraints"]
     data_path_abs = os.path.join(REPO_ROOT, icfg["data_path"])
     avail_dates = get_available_dates(data_path_abs)
-    windows = compute_is_oos_windows(avail_dates, icfg["back_days"], icfg["is_days"], icfg["oos_days"])
+    windows = compute_is_oos_windows(
+        avail_dates,
+        icfg["back_days"],
+        icfg["is_days"],
+        icfg["oos_days"],
+        holdout_days=int(icfg.get("holdout_days", 0)),
+    )
 
     if period == "is":
         start_date, end_date = windows["is_start"], windows["is_end"]
     elif period == "oos":
         start_date, end_date = windows["oos_start"], windows["oos_end"]
+    elif period == "holdout":
+        if not windows.get("holdout_start"):
+            raise ValueError(f"Interval '{spec['interval']}' has no holdout_days configured.")
+        start_date, end_date = windows["holdout_start"], windows["holdout_end"]
     else:
-        start_date, end_date = windows["is_start"], windows["oos_end"]
+        start_date = windows["is_start"]
+        end_date = windows.get("holdout_end") or windows["oos_end"]
 
     os.makedirs(out_dir, exist_ok=True)
     cache_dir = os.path.join(FACTORY_DIR, "cache", spec["interval"]).replace("\\", "/")
@@ -173,6 +184,7 @@ def plot_results(results, period, save_path=None, show_plot=True):
     )
 
     oos_split_dt = None
+    holdout_split_dt = None
     for item in results:
         rows = item["rows"]
         if not rows:
@@ -190,10 +202,15 @@ def plot_results(results, period, save_path=None, show_plot=True):
 
         if period == "full" and oos_split_dt is None:
             oos_split_dt = datetime.strptime(str(item["windows"]["oos_start"]), "%Y%m%d")
+            if item["windows"].get("holdout_start"):
+                holdout_split_dt = datetime.strptime(str(item["windows"]["holdout_start"]), "%Y%m%d")
 
     if oos_split_dt is not None:
-        ax1.axvline(oos_split_dt, color="gray", linestyle="--", linewidth=1.2, label="IS | OOS split")
+        ax1.axvline(oos_split_dt, color="gray", linestyle="--", linewidth=1.2, label="IS | Val(OOS) split")
         ax2.axvline(oos_split_dt, color="gray", linestyle="--", linewidth=1.2)
+    if holdout_split_dt is not None:
+        ax1.axvline(holdout_split_dt, color="crimson", linestyle=":", linewidth=1.4, label="Val | Holdout Lockbox")
+        ax2.axvline(holdout_split_dt, color="crimson", linestyle=":", linewidth=1.4)
 
     ax1.axhline(0.0, color="black", linewidth=0.6, alpha=0.5)
     ax1.set_ylabel("Cumulative Return (% of Booksize)")
@@ -231,7 +248,12 @@ def main():
     parser.add_argument("--interval", default=None, choices=["5m", "15m", "1h", "4h", "1d"])
     parser.add_argument("--universe", default=None, help="Override universe (e.g. TOP30)")
     parser.add_argument("--params", default=None, help='Override params, e.g. "er_days=30 er_thresh=0.25"')
-    parser.add_argument("--period", default="full", choices=["full", "is", "oos"], help="Backtest window (default: full)")
+    parser.add_argument(
+        "--period",
+        default="full",
+        choices=["full", "is", "oos", "holdout"],
+        help="Backtest window (default: full)",
+    )
     parser.add_argument("--out-dir", default=os.path.join(FACTORY_DIR, "pnl"), help="Directory to export PnL files")
     parser.add_argument("--no-plot", action="store_true", help="Do not open interactive chart window")
     parser.add_argument("--save", default=None, help="Optional path to save chart PNG")
@@ -260,19 +282,27 @@ def main():
         m_full = compute_metrics(rows, ppy, booksize=booksize)
         if args.period == "full":
             rows_is = [r for r in rows if r[0] <= windows["is_end"]]
-            rows_oos = [r for r in rows if r[0] >= windows["oos_start"]]
+            rows_oos = [r for r in rows if windows["oos_start"] <= r[0] <= windows["oos_end"]]
             m_is = compute_metrics(rows_is, ppy, booksize=booksize)
             m_oos = compute_metrics(rows_oos, ppy, booksize=booksize)
             print(
-                f"    IS  ({windows['is_start']}-{windows['is_end']}): "
+                f"    IS      ({windows['is_start']}-{windows['is_end']}): "
                 f"Sharpe={m_is['sharpe']:.3f} | Ret={m_is['ret_pct']:.2f}% | "
                 f"MaxDD={m_is['max_dd_pct']:.2f}% | TVR={m_is['tvr_pct']:.2f}% | Active={m_is['active_ratio']*100:.1f}%"
             )
             print(
-                f"    OOS ({windows['oos_start']}-{windows['oos_end']}): "
+                f"    Val(OOS)({windows['oos_start']}-{windows['oos_end']}): "
                 f"Sharpe={m_oos['sharpe']:.3f} | Ret={m_oos['ret_pct']:.2f}% | "
                 f"MaxDD={m_oos['max_dd_pct']:.2f}% | TVR={m_oos['tvr_pct']:.2f}% | Active={m_oos['active_ratio']*100:.1f}%"
             )
+            if windows.get("holdout_start") and windows.get("holdout_end"):
+                rows_ho = [r for r in rows if windows["holdout_start"] <= r[0] <= windows["holdout_end"]]
+                m_ho = compute_metrics(rows_ho, ppy, booksize=booksize)
+                print(
+                    f"    Holdout ({windows['holdout_start']}-{windows['holdout_end']}): "
+                    f"Sharpe={m_ho['sharpe']:.3f} | Ret={m_ho['ret_pct']:.2f}% | "
+                    f"MaxDD={m_ho['max_dd_pct']:.2f}% | TVR={m_ho['tvr_pct']:.2f}% | Active={m_ho['active_ratio']*100:.1f}%"
+                )
         print(
             f"    ALL: Sharpe={m_full['sharpe']:.3f} | Ret={m_full['ret_pct']:.2f}% | "
             f"MaxDD={m_full['max_dd_pct']:.2f}% | TVR={m_full['tvr_pct']:.2f}% | Active={m_full['active_ratio']*100:.1f}%\n"

@@ -25,6 +25,7 @@
     <Data id="TOP20" processor="data_loader/top_liquid_univ.py" size="20" days="{univ_days}" min_adv="{min_adv}"/>
     <Data id="TOP10" processor="data_loader/top_liquid_univ.py" size="10" days="{univ_days}" min_adv="{min_adv}"/>
     <Data id="Return" processor="data_loader/dl_return.py" days="1"/>
+    <Data id="Derivatives" processor="data_loader/derivatives_loader.py" data_path="bluequant_derivatives/{bar_interval}"/>
   </DataPool>
 
   <Simulation>

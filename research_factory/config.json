@@ -35,7 +35,8 @@
     "recent_min_bars": 30,
     "min_wf_pos_folds": 3,
     "param_stability_ratio": 0.50,
-    "param_perturb_pct": 0.15
+    "param_perturb_pct": 0.15,
+    "require_params_for_stability": true
   },
   "intervals": {
     "1d": {
@@ -45,6 +46,7 @@
       "back_days": 200,
       "is_days": 1277,
       "oos_days": 548,
+      "holdout_days": 180,
       "bars_per_day": 1,
       "periods_per_year": 365
     },
@@ -55,6 +57,7 @@
       "back_days": 60,
       "is_days": 510,
       "oos_days": 220,
+      "holdout_days": 90,
       "bars_per_day": 6,
       "periods_per_year": 2190
     },
@@ -65,6 +68,7 @@
       "back_days": 30,
       "is_days": 255,
       "oos_days": 110,
+      "holdout_days": 45,
       "bars_per_day": 24,
       "periods_per_year": 8760
     },
@@ -75,6 +79,7 @@
       "back_days": 30,
       "is_days": 126,
       "oos_days": 54,
+      "holdout_days": 21,
       "bars_per_day": 96,
       "periods_per_year": 35040
     },
@@ -85,6 +90,7 @@
       "back_days": 30,
       "is_days": 63,
       "oos_days": 27,
+      "holdout_days": 10,
       "bars_per_day": 288,
       "periods_per_year": 105120
     }

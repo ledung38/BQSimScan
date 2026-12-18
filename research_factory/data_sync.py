@@ -46,7 +46,7 @@ def sync_interval(interval, config=None, dry_run=False, symbols=None):
         latest_dt = datetime.strptime(str(avail[-1]), "%Y%m%d").date()
         start_dt = latest_dt + timedelta(days=1)
     else:
-        total_days = icfg["back_days"] + icfg["is_days"] + icfg["oos_days"]
+        total_days = icfg["back_days"] + icfg["is_days"] + icfg["oos_days"] + icfg.get("holdout_days", 0)
         start_dt = yesterday_utc - timedelta(days=total_days)
 
     if start_dt > yesterday_utc:
