@@ -24,3 +24,9 @@ timestamp_utc,session_type,interval,alphas_tested,brief_est_tokens,note
 2026-12-18T09:06:13Z,zero_token_prep,1d,0,763,report=daily_1d_20261218.md
 2026-12-18T09:21:16Z,zero_token_prep,1d,0,763,report=daily_1d_20261218.md
 2026-12-18T09:21:16Z,zero_token_prep,1h,0,598,report=daily_1h_20261218.md
+2026-12-18T09:36:01Z,zero_token_prep,1h,0,665,report=daily_1h_20261218.md
+2026-12-18T09:37:01Z,zero_token_prep,1d,0,830,report=daily_1d_20261218.md
+2026-12-18T09:37:04Z,zero_token_prep,4h,0,520,report=daily_4h_20261218.md
+2026-12-18T10:01:54Z,zero_token_prep,1d,0,841,report=daily_1d_20261218.md
+2026-12-18T10:01:54Z,zero_token_prep,4h,0,530,report=daily_4h_20261218.md
+2026-12-18T10:01:54Z,zero_token_prep,1h,0,675,report=daily_1h_20261218.md

@@ -27,7 +27,7 @@ BARS_PER_DAY = {
 }
 
 
-def parse_field_map(text, auto_quote_volume=True):
+def parse_field_map(text, auto_quote_volume=True, auto_order_flow=True):
     output = []
     seen = set()
     for s in text.split(" "):
@@ -39,7 +39,44 @@ def parse_field_map(text, auto_quote_volume=True):
         output.append((name, int(col_idx)))
     if auto_quote_volume and "quote_volume" not in seen:
         output.append(("quote_volume", 8))
+        seen.add("quote_volume")
+    if auto_order_flow:
+        if "taker_buy_volume" not in seen:
+            output.append(("taker_buy_volume", 10))
+            seen.add("taker_buy_volume")
+        if "taker_buy_quote_volume" not in seen:
+            output.append(("taker_buy_quote_volume", 11))
+            seen.add("taker_buy_quote_volume")
     return output
+
+
+def _compute_ofi(global_data):
+    qv = global_data["quote_volume"] if "quote_volume" in global_data else None
+    tbq = global_data["taker_buy_quote_volume"] if "taker_buy_quote_volume" in global_data else None
+    vol = global_data["volume"] if "volume" in global_data else None
+    tbv = global_data["taker_buy_volume"] if "taker_buy_volume" in global_data else None
+
+    ref = qv if qv is not None else vol
+    if ref is None:
+        return None
+
+    ofi = np.full(ref.shape, np.nan, dtype=np.float64)
+    if qv is not None and tbq is not None:
+        qv64 = np.asarray(qv, dtype=np.float64)
+        tbq64 = np.asarray(tbq, dtype=np.float64)
+        ok_q = np.isfinite(qv64) & np.isfinite(tbq64) & (qv64 > 1e-12)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ofi = np.where(ok_q, (2.0 * tbq64 - qv64) / np.where(ok_q, qv64, 1.0), ofi)
+
+    if vol is not None and tbv is not None:
+        v64 = np.asarray(vol, dtype=np.float64)
+        tbv64 = np.asarray(tbv, dtype=np.float64)
+        need_fb = (~np.isfinite(ofi)) & np.isfinite(v64) & np.isfinite(tbv64) & (v64 > 1e-12)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ofi = np.where(need_fb, (2.0 * tbv64 - v64) / np.where(need_fb, v64, 1.0), ofi)
+
+    ofi = np.where(np.isfinite(ofi), np.clip(ofi, -1.0, 1.0), np.nan)
+    return ofi.astype(np.float32)
 
 
 def _check_meta_valid(meta_info, meta_lines):
@@ -173,14 +210,28 @@ def _load_from_fintrade_api(api_url, symbols, interval, limit, exclude_stablecoi
             ts = int(c["openTime"])
             close_val = float(c["close"])
             vol_val = float(c["volume"])
-            qv_val = float(c.get("quoteVolume", close_val * vol_val))
-            vals = [float(c["open"]), float(c["high"]), float(c["low"]), close_val, vol_val, qv_val]
+            qv_raw = c.get("quoteVolume")
+            qv_val = float(qv_raw) if qv_raw is not None and float(qv_raw) > 0 else close_val * vol_val
+            tbv_raw = c.get("takerBuyVolume")
+            tbq_raw = c.get("takerBuyQuoteVolume")
+            tbv_val = float(tbv_raw) if tbv_raw is not None else NAN
+            tbq_val = float(tbq_raw) if tbq_raw is not None else NAN
+            vals = [float(c["open"]), float(c["high"]), float(c["low"]), close_val, vol_val, qv_val, tbv_val, tbq_val]
             records_by_ts.setdefault(ts, []).append((ii, vals))
 
     sorted_ts = sorted(records_by_ts.keys())
     num_bars = len(sorted_ts)
     num_insts = len(instruments)
-    field_names = ["open", "high", "low", "close", "volume", "quote_volume"]
+    field_names = [
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "quote_volume",
+        "taker_buy_volume",
+        "taker_buy_quote_volume",
+    ]
     field_arrays = [np.full((num_bars, num_insts), NAN, dtype=np.float32) for _ in field_names]
 
     for di, ts in enumerate(sorted_ts):
@@ -218,11 +269,14 @@ def build_data(xml_node, global_data):
         data_version = random.randrange(0, 2_000_000_000)
     else:
         data_path = BUtils.format_path(BUtils.get_compulsory_attr(xml_node, "data_path", mod_id))
-        field_map = xml_node.get("field_map", "open=2 high=3 low=4 close=5 volume=6 quote_volume=8")
-        data_fields = parse_field_map(field_map, auto_quote_volume=True)
+        field_map = xml_node.get(
+            "field_map",
+            "open=2 high=3 low=4 close=5 volume=6 quote_volume=8 taker_buy_volume=10 taker_buy_quote_volume=11",
+        )
+        data_fields = parse_field_map(field_map, auto_quote_volume=True, auto_order_flow=True)
         field_names = [f[0] for f in data_fields]
 
-        meta_info = str(["intraday_v1", interval, field_map, data_path, sim_start_date, sim_end_date, back_days, exclude_stablecoins])
+        meta_info = str(["intraday_v2", interval, field_map, data_path, sim_start_date, sim_end_date, back_days, exclude_stablecoins])
         meta_lines = BDataUtils.load_meta_file(data_dir)
 
         if _check_meta_valid(meta_info, meta_lines):
@@ -251,6 +305,9 @@ def build_data(xml_node, global_data):
     global_data["ticker_map"] = instrument_map
     for name, arr in zip(field_names, field_arrays):
         global_data[name] = arr
+    ofi_arr = _compute_ofi(global_data)
+    if ofi_arr is not None:
+        global_data["ofi"] = ofi_arr
 
     bars_per_day = BARS_PER_DAY[interval]
     global_data["data_version"] = data_version

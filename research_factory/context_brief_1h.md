@@ -1,9 +1,10 @@
-# Research Brief (1h) — 2026-12-18 09:21 UTC
+# Research Brief (1h) — 2026-12-18 10:01 UTC
 - **PAUSE_ACTIVE**: NO
 - **Data**: `bluequant_1h` = 20251110..20261211 (397 days) | IS=255d, Val(OOS)=110d, Holdout=45d(LOCKED), bars/day=24
 - **Budget**: max `2` alphas/run, max `2` attempts/family (anti-tunnel-vision).
 - **Gate**: IS>=1.2, OOS>=0.8, OOS/IS>=0.5, RetOOS>=15.0%, DD<=35.0%, Act>=0.15, Corr<0.65, RecentRet>=0.0%, RecentSharpe>=0.0.
 - **Spot Rules**: Long-only (`alpha_long_only`, max_w=0.4), fee=15bps, delay=1, univ=TOP30. NO look-ahead (`index <= di - delay`).
+- **DataPool Keys**: `open/high/low/close/volume/quote_volume`, `taker_buy_volume/taker_buy_quote_volume/ofi` (Order Flow Imbalance `[-1,1]`), `return`, `btc_beta/idiosyncratic_return/market_excess_return` (causal 20d BTC-beta residual), `funding_rate/open_interest/perp_basis/perp_basis_high/perp_basis_low`.
 
 ## Gap-Targeted Discovery (Next Run — Mandatory)
 - **Pool Weaknesses**: Pool empty -> establish diverse baseline alphas across distinct archetypes.

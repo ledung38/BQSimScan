@@ -31,7 +31,25 @@ def get_available_dates(data_path):
     return dates
 
 
-def sync_interval(interval, config=None, dry_run=False, symbols=None):
+def _sync_derivatives_safe(interval, icfg, dry_run=False):
+    """Best-effort incremental sync for Futures derivatives (funding_rate + perp_basis)."""
+    if interval not in ("1d", "4h", "1h") or dry_run:
+        return None
+    try:
+        from research_factory.fetch_derivatives import sync_derivatives
+
+        total_days = icfg["back_days"] + icfg["is_days"] + icfg["oos_days"] + icfg.get("holdout_days", 0)
+        return sync_derivatives(
+            interval=interval,
+            days=total_days,
+            top_n=60 if interval == "1d" else 50,
+            incremental=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return {"interval": interval, "status": "ERROR", "error": str(exc)}
+
+
+def sync_interval(interval, config=None, dry_run=False, symbols=None, sync_deriv=True):
     cfg = config or load_config()
     if interval not in cfg["intervals"]:
         raise ValueError(f"Unsupported interval '{interval}'. Supported: {list(cfg['intervals'].keys())}")
@@ -50,11 +68,17 @@ def sync_interval(interval, config=None, dry_run=False, symbols=None):
         start_dt = yesterday_utc - timedelta(days=total_days)
 
     if start_dt > yesterday_utc:
+        deriv_res = _sync_derivatives_safe(interval, icfg, dry_run=dry_run) if sync_deriv else None
+        if deriv_res and deriv_res.get("status") == "SYNCED" and deriv_res.get("days_written", 0) > 0:
+            cache_dir = os.path.join(REPO_ROOT, "research_factory", "cache", interval)
+            if os.path.isdir(cache_dir):
+                shutil.rmtree(cache_dir, ignore_errors=True)
         return {
             "interval": interval,
             "status": "UP_TO_DATE",
             "latest_date": avail[-1] if avail else None,
             "downloaded_days": 0,
+            "derivatives": deriv_res,
         }
 
     start_str = start_dt.strftime("%Y-%m-%d")
@@ -102,6 +126,8 @@ def sync_interval(interval, config=None, dry_run=False, symbols=None):
             "end": end_str,
         }
 
+    deriv_res = _sync_derivatives_safe(interval, icfg, dry_run=dry_run) if sync_deriv else None
+
     # Clear derived binary cache for this interval so BSim rebuilds cleanly with new dates
     cache_dir = os.path.join(REPO_ROOT, "research_factory", "cache", interval)
     if os.path.isdir(cache_dir):
@@ -115,6 +141,7 @@ def sync_interval(interval, config=None, dry_run=False, symbols=None):
         "end": end_str,
         "downloaded_days": missing_days,
         "latest_date": new_avail[-1] if new_avail else None,
+        "derivatives": deriv_res,
     }
 
 
@@ -123,9 +150,15 @@ def main():
     parser.add_argument("--interval", default="1d", choices=["5m", "15m", "1h", "4h", "1d"])
     parser.add_argument("--symbols", default="", help="Optional comma-separated symbols (intraday)")
     parser.add_argument("--dry-run", action="store_true", help="Print sync plan without downloading")
+    parser.add_argument("--skip-derivatives", action="store_true", help="Skip Futures derivatives incremental sync")
     args = parser.parse_args()
 
-    result = sync_interval(args.interval, dry_run=args.dry_run, symbols=args.symbols or None)
+    result = sync_interval(
+        args.interval,
+        dry_run=args.dry_run,
+        symbols=args.symbols or None,
+        sync_deriv=not args.skip_derivatives,
+    )
     print(json.dumps(result, ensure_ascii=False))
 
 

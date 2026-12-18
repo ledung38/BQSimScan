@@ -36,7 +36,7 @@ ARCHETYPES = [
     ("LEAD_LAG", "Leader-follower lag, alt-rotation, dispersion / beta-spread"),
     ("TREND_QUAL", "Trend quality / efficiency / Chandelier / low-drawdown grind"),
     ("BREADTH", "Cross-sectional market breadth / diffusion / NH-NL thrust"),
-    ("DERIV", "Futures funding rate / open interest / crowding squeeze"),
+    ("DERIV", "Futures perp-spot basis, funding rate, crowding / short-squeeze"),
     ("SESSION", "Intraday time-of-day / session flow (1h/4h only)"),
 ]
 
@@ -303,6 +303,7 @@ def build_context_brief(interval="1d", config=None):
         f"- **Budget**: max `{budget['max_alphas_per_run']}` alphas/run, max `{max_fam_attempts}` attempts/family (anti-tunnel-vision).",
         f"- **Gate**: IS>={gate['min_sharpe_is']}, OOS>={gate['min_sharpe_oos']}, OOS/IS>={gate['min_oos_to_is_ratio']}, RetOOS>={gate['min_return_oos_pct']}%, DD<={gate['max_drawdown_oos_pct']}%, Act>={gate['min_active_ratio']}, Corr<{gate['max_corr_with_pool']}{recent_gate_str}.",
         f"- **Spot Rules**: Long-only (`alpha_long_only`, max_w={spot['max_weight']}), fee={spot['fee_bps']}bps, delay={spot['delay']}, univ={spot['default_universe']}. NO look-ahead (`index <= di - delay`).",
+        "- **DataPool Keys**: `open/high/low/close/volume/quote_volume`, `taker_buy_volume/taker_buy_quote_volume/ofi` (Order Flow Imbalance `[-1,1]`), `return`, `btc_beta/idiosyncratic_return/market_excess_return` (causal 20d BTC-beta residual), `funding_rate/open_interest/perp_basis/perp_basis_high/perp_basis_low`.",
         "",
         "## Gap-Targeted Discovery (Next Run — Mandatory)",
     ]

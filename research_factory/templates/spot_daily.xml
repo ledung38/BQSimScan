@@ -13,7 +13,7 @@
   <DataPool>
     <Data id="BaseData"
       processor="data_loader/binance_base_data_loader_v3.py"
-      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8"
+      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8 taker_buy_volume=10 taker_buy_quote_volume=11"
       exclude_stablecoins="true"
       data_path="{data_path}"
     />
@@ -26,6 +26,7 @@
     <Data id="TOP10" processor="data_loader/top_liquid_univ.py" size="10" days="{univ_days}" min_adv="{min_adv}"/>
     <Data id="Return" processor="data_loader/dl_return.py" days="1"/>
     <Data id="Return7" processor="data_loader/dl_return.py" days="7"/>
+    <Data id="ResidualReturn" processor="data_loader/dl_residual_return.py" days="20" universe="TOP30"/>
     <Data id="Derivatives" processor="data_loader/derivatives_loader.py" data_path="bluequant_derivatives/1d"/>
   </DataPool>
 

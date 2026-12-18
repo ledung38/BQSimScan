@@ -82,7 +82,7 @@ def get_aggregate_method(name):
     return aggregate_sum
 
 
-def parse_field_map(text, auto_quote_volume=True):
+def parse_field_map(text, auto_quote_volume=True, auto_order_flow=True):
     output = []
     seen = set()
     for s in text.split(" "):
@@ -95,7 +95,49 @@ def parse_field_map(text, auto_quote_volume=True):
         output.append([name, int(pair[1]), get_aggregate_method(name)])
     if auto_quote_volume and "quote_volume" not in seen:
         output.append(["quote_volume", 8, aggregate_sum])
+        seen.add("quote_volume")
+    if auto_order_flow:
+        if "taker_buy_volume" not in seen:
+            output.append(["taker_buy_volume", 10, aggregate_sum])
+            seen.add("taker_buy_volume")
+        if "taker_buy_quote_volume" not in seen:
+            output.append(["taker_buy_quote_volume", 11, aggregate_sum])
+            seen.add("taker_buy_quote_volume")
     return output
+
+
+def compute_order_flow_imbalance(global_data):
+    """
+    Tính Order Flow Imbalance (OFI) chuẩn hóa trong [-1, +1]:
+      OFI = (2 * taker_buy_quote_volume - quote_volume) / quote_volume
+    (fallback sang base volume nếu thiếu quote_volume; NaN nếu tổng volume <= 0).
+    """
+    qv = global_data["quote_volume"] if "quote_volume" in global_data else None
+    tbq = global_data["taker_buy_quote_volume"] if "taker_buy_quote_volume" in global_data else None
+    vol = global_data["volume"] if "volume" in global_data else None
+    tbv = global_data["taker_buy_volume"] if "taker_buy_volume" in global_data else None
+
+    ref = qv if qv is not None else vol
+    if ref is None:
+        return None
+
+    ofi = np.full(ref.shape, np.nan, dtype=np.float64)
+    if qv is not None and tbq is not None:
+        qv64 = np.asarray(qv, dtype=np.float64)
+        tbq64 = np.asarray(tbq, dtype=np.float64)
+        ok_q = np.isfinite(qv64) & np.isfinite(tbq64) & (qv64 > 1e-12)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ofi = np.where(ok_q, (2.0 * tbq64 - qv64) / np.where(ok_q, qv64, 1.0), ofi)
+
+    if vol is not None and tbv is not None:
+        v64 = np.asarray(vol, dtype=np.float64)
+        tbv64 = np.asarray(tbv, dtype=np.float64)
+        need_fb = (~np.isfinite(ofi)) & np.isfinite(v64) & np.isfinite(tbv64) & (v64 > 1e-12)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ofi = np.where(need_fb, (2.0 * tbv64 - v64) / np.where(need_fb, v64, 1.0), ofi)
+
+    ofi = np.where(np.isfinite(ofi), np.clip(ofi, -1.0, 1.0), np.nan)
+    return ofi.astype(np.float32)
 
 
 def polling_instrument_set(data_path, dates, instruments, instrument_map, di_start=0, exclude_stablecoins=True):
@@ -255,7 +297,7 @@ def build_data(xml_node, global_data):
     wd.data_path = BUtils.format_path(BUtils.get_compulsory_attr(xml_node, "data_path", wd.id))
     field_map = BUtils.get_compulsory_attr(xml_node, "field_map", wd.id)
     wd.exclude_stablecoins = xml_node.get("exclude_stablecoins", "true").lower() != "false"
-    wd.data_fields = parse_field_map(field_map, auto_quote_volume=True)
+    wd.data_fields = parse_field_map(field_map, auto_quote_volume=True, auto_order_flow=True)
 
     sim_start_date = global_data["start_date"]
     sim_end_date = global_data["end_date"]
@@ -263,7 +305,7 @@ def build_data(xml_node, global_data):
     daily_start_time = global_data["daily_start_time"]
     wd.start_time_secs = BUtils.time_to_seconds(daily_start_time)
 
-    meta_info = str([field_map, wd.data_path, daily_start_time, wd.exclude_stablecoins, "qv8"])
+    meta_info = str([field_map, wd.data_path, daily_start_time, wd.exclude_stablecoins, "qv8_tb1011"])
     meta_lines = BDataUtils.load_meta_file(wd.data_dir)
 
     wd.data_dates = get_daily_data_dates_sorted(wd.data_path)
@@ -298,6 +340,9 @@ def build_data(xml_node, global_data):
     global_data["ticker_map"] = wd.instrument_map
     for f in wd.data_fields:
         global_data[f[0]] = f[3]
+    ofi_arr = compute_order_flow_imbalance(global_data)
+    if ofi_arr is not None:
+        global_data["ofi"] = ofi_arr
     global_data["data_version"] = int(meta_lines[2])
     global_data["bars_per_day"] = 1
     global_data["periods_per_year"] = 365
