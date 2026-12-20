@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+  <Params
+    data_dir="./research_factory/cache/1h"
+    start_date="20261101"
+    end_date="20261231"
+    back_days="30"
+    interval="1h"
+    daily_start_time="000000"
+    delay="1"
+  />
+
+  <DataPool>
+    <Data id="BaseData"
+      processor="data_loader/intraday_base_data_loader.py"
+      data_source="csv"
+      bar_interval="1h"
+      data_path="bluequant_1h"
+      exclude_stablecoins="true"
+    />
+
+    <Data id="ALL" processor="data_loader/top_liquid_univ.py" days="20" min_adv="1e6"/>
+    <Data id="TOP30" processor="data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
+    <Data id="TOP20" processor="data_loader/top_liquid_univ.py" size="20" days="20" min_adv="1e6"/>
+    <Data id="TOP10" processor="data_loader/top_liquid_univ.py" size="10" days="20" min_adv="1e6"/>
+    <Data id="Return" processor="data_loader/dl_return.py" days="1"/>
+    <Data id="Derivatives" processor="data_loader/derivatives_loader.py" data_path="bluequant_derivatives/1h"/>
+  </DataPool>
+
+  <Simulation>
+    <TradeModules>
+      <Trade id="trade_at_close" processor="trade/tradesimple.py" output_dir="./live_pnl_1h" fee_bps="15"/>
+      <Trade id="export_pos_txt" processor="trade/save_alpha_pos_text.py" output_dir="./live_pos_1h"/>
+    </TradeModules>
+
+    <AlphaModules>
+      <!-- 1. Smoke-test alpha: Act=100%, rebalance moi 1h -->
+      <Alpha id="alpha_smoke_test_always_on_1h"
+        processor="research_factory/alphas_generated/alpha_smoke_test_always_on.py"
+        universe="TOP10"
+        booksize="1e6"
+        top_k="3"
+        vol_bars="20"
+        rebalance_bars="1"
+        tilt="0.04"
+      >
+        <Transforms>
+          <Transform processor="transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+
+      <!-- 2. Promoted 1h alpha (OFI + Funding Rate, Act=71%, rebalance moi 48h) -->
+      <Alpha id="alpha_ai_1h_20261219_13"
+        processor="research_factory/alphas_generated/alpha_ai_1h_20261219_13.py"
+        universe="TOP20"
+        booksize="1e6"
+      >
+        <Transforms>
+          <Transform processor="transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+    </AlphaModules>
+  </Simulation>
+</BSim_Config>

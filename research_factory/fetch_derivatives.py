@@ -297,25 +297,55 @@ def sync_derivatives(interval="1d", days=1900, top_n=60, incremental=False):
             for k, val in kmap.items():
                 by_day[k[:8]][sym][k] = val
 
+    full_header = CSV_HEADER + ["top_ls_ratio", "global_ls_ratio", "taker_ls_ratio"]
     written = 0
     for day_str, sym_map in sorted(by_day.items()):
         fpath = os.path.join(out_dir, f"{day_str}.csv")
+        existing = {}
+        if os.path.isfile(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                for r in csv.DictReader(f):
+                    key = ((r.get("symbol") or "").strip().upper(), (r.get("bar_key") or "").strip())
+                    if key[0] and key[1]:
+                        existing[key] = {
+                            "funding_rate": r.get("funding_rate", ""),
+                            "open_interest_usdt": r.get("open_interest_usdt", ""),
+                            "perp_basis": r.get("perp_basis", ""),
+                            "perp_basis_high": r.get("perp_basis_high", ""),
+                            "perp_basis_low": r.get("perp_basis_low", ""),
+                            "top_ls_ratio": r.get("top_ls_ratio", ""),
+                            "global_ls_ratio": r.get("global_ls_ratio", ""),
+                            "taker_ls_ratio": r.get("taker_ls_ratio", ""),
+                        }
+        for sym, kmap in sym_map.items():
+            for bk, (fr, oi, b_c, b_h, b_l) in kmap.items():
+                rec = existing.setdefault((sym, bk), {k: "" for k in full_header[2:]})
+                fr_s = _fmt_num(fr, 8)
+                oi_s = _fmt_num(oi, 2)
+                bc_s = _fmt_num(b_c, 8)
+                bh_s = _fmt_num(b_h, 8)
+                bl_s = _fmt_num(b_l, 8)
+                if fr_s:
+                    rec["funding_rate"] = fr_s
+                if oi_s and not rec["open_interest_usdt"]:
+                    rec["open_interest_usdt"] = oi_s
+                if bc_s:
+                    rec["perp_basis"] = bc_s
+                if bh_s:
+                    rec["perp_basis_high"] = bh_s
+                if bl_s:
+                    rec["perp_basis_low"] = bl_s
         with open(fpath, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
-            w.writerow(CSV_HEADER)
-            for sym, kmap in sorted(sym_map.items()):
-                for bk, (fr, oi, b_c, b_h, b_l) in sorted(kmap.items()):
-                    w.writerow(
-                        [
-                            sym,
-                            bk,
-                            _fmt_num(fr, 8),
-                            _fmt_num(oi, 2),
-                            _fmt_num(b_c, 8),
-                            _fmt_num(b_h, 8),
-                            _fmt_num(b_l, 8),
-                        ]
-                    )
+            w.writerow(full_header)
+            for (sym, bk) in sorted(existing.keys()):
+                rec = existing[(sym, bk)]
+                w.writerow([
+                    sym, bk,
+                    rec["funding_rate"], rec["open_interest_usdt"],
+                    rec["perp_basis"], rec["perp_basis_high"], rec["perp_basis_low"],
+                    rec["top_ls_ratio"], rec["global_ls_ratio"], rec["taker_ls_ratio"],
+                ])
         written += 1
 
     all_days = sorted(by_day.keys())

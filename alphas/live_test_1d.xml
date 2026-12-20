@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BSim_Config>
+  <Params
+    data_dir="./research_factory/cache/1d"
+    start_date="20261001"
+    end_date="20261231"
+    back_days="120"
+    interval="daily"
+    daily_start_time="000000"
+    delay="1"
+  />
+
+  <DataPool>
+    <Data id="BaseData"
+      processor="data_loader/binance_base_data_loader_v3.py"
+      field_map="open=2 high=3 low=4 close=5 volume=6 quote_volume=8 taker_buy_volume=10 taker_buy_quote_volume=11"
+      exclude_stablecoins="true"
+      data_path="bluequant_daily"
+    />
+
+    <Data id="ALL" processor="data_loader/top_liquid_univ.py" days="20" min_adv="1e6"/>
+    <Data id="TOP30" processor="data_loader/top_liquid_univ.py" size="30" days="20" min_adv="1e6"/>
+    <Data id="TOP10" processor="data_loader/top_liquid_univ.py" size="10" days="20" min_adv="1e6"/>
+    <Data id="Return" processor="data_loader/dl_return.py" days="1"/>
+  </DataPool>
+
+  <Simulation>
+    <TradeModules>
+      <Trade id="trade_at_close" processor="trade/tradesimple.py" output_dir="./live_pnl" fee_bps="15"/>
+      <Trade id="export_pos_txt" processor="trade/save_alpha_pos_text.py" output_dir="./live_pos"/>
+    </TradeModules>
+
+    <AlphaModules>
+      <!-- 1. Smoke-test alpha: Act=100%, luon vao lenh Top-3 coin thanh khoan cao + rebalance moi bar -->
+      <Alpha id="alpha_smoke_test_always_on"
+        processor="research_factory/alphas_generated/alpha_smoke_test_always_on.py"
+        universe="TOP10"
+        booksize="1e6"
+        top_k="3"
+        vol_bars="20"
+        rebalance_bars="1"
+        tilt="0.04"
+      >
+        <Transforms>
+          <Transform processor="transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+
+      <!-- 2. Promoted 1d alpha (thuan Spot OHLCV) -->
+      <Alpha id="alpha_ai_1d_20261218_43"
+        processor="research_factory/alphas_generated/alpha_ai_1d_20261218_43.py"
+        universe="TOP30"
+        booksize="1e6"
+      >
+        <Transforms>
+          <Transform processor="transformers/alpha_long_only.py" max_weight="0.40"/>
+        </Transforms>
+      </Alpha>
+    </AlphaModules>
+  </Simulation>
+</BSim_Config>

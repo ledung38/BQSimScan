@@ -66,7 +66,7 @@ def build_data(xml_node, global_data):
     _, data_dir = BUtils.get_basic_attrs(xml_node, global_data)
     deriv_path = xml_node.get("data_path", "bluequant_derivatives/1d")
     bar_interval = str(global_data["bar_interval"]) if "bar_interval" in global_data else "1d"
-    meta_info = str(["deriv_v2", global_data["data_version"], deriv_path, bar_interval])
+    meta_info = str(["deriv_v3", global_data["data_version"], deriv_path, bar_interval])
     old_shape = BDataUtils.get_reusable_data_shape(data_dir, meta_info)
 
     dates = global_data["dates"]
@@ -91,13 +91,22 @@ def build_data(xml_node, global_data):
     basis_lo_arr = BDataUtils.register_data(
         global_data, data_infos, data_dir, "perp_basis_low", np.float32, old_shape, (num_bars, num_tickers), NAN
     )
+    top_ls_arr = BDataUtils.register_data(
+        global_data, data_infos, data_dir, "top_ls_ratio", np.float32, old_shape, (num_bars, num_tickers), NAN
+    )
+    global_ls_arr = BDataUtils.register_data(
+        global_data, data_infos, data_dir, "global_ls_ratio", np.float32, old_shape, (num_bars, num_tickers), NAN
+    )
+    taker_ls_arr = BDataUtils.register_data(
+        global_data, data_infos, data_dir, "taker_ls_ratio", np.float32, old_shape, (num_bars, num_tickers), NAN
+    )
 
     di_start = old_shape[0]
     if di_start == num_bars:
         return
 
     # BDataUtils.register_data allocates np.zeros when old_shape[0] == 0; explicitly fill NaN for missing data
-    for arr in (fr_arr, oi_arr, basis_arr, basis_hi_arr, basis_lo_arr):
+    for arr in (fr_arr, oi_arr, basis_arr, basis_hi_arr, basis_lo_arr, top_ls_arr, global_ls_arr, taker_ls_arr):
         arr[di_start:num_bars, :] = NAN
 
     ticker_to_idx = {str(t).upper(): i for i, t in enumerate(tickers)}
@@ -122,6 +131,9 @@ def build_data(xml_node, global_data):
                         _parse_float(row.get("perp_basis"), NAN),
                         _parse_float(row.get("perp_basis_high"), NAN),
                         _parse_float(row.get("perp_basis_low"), NAN),
+                        _parse_float(row.get("top_ls_ratio"), NAN),
+                        _parse_float(row.get("global_ls_ratio"), NAN),
+                        _parse_float(row.get("taker_ls_ratio"), NAN),
                     )
         day_cache[day_str] = parsed
         return parsed
@@ -131,7 +143,7 @@ def build_data(xml_node, global_data):
         day_data = _load_day(day_str)
         if not day_data:
             continue
-        for (sym, bk), (fr_v, oi_v, b_c, b_h, b_l) in day_data.items():
+        for (sym, bk), (fr_v, oi_v, b_c, b_h, b_l, tls, gls, tkls) in day_data.items():
             if bk != bar_key and bk != day_str:
                 continue
             ii = ticker_to_idx.get(sym)
@@ -147,6 +159,12 @@ def build_data(xml_node, global_data):
                 basis_hi_arr[di, ii] = b_h
             if b_l == b_l:
                 basis_lo_arr[di, ii] = b_l
+            if tls == tls:
+                top_ls_arr[di, ii] = tls
+            if gls == gls:
+                global_ls_arr[di, ii] = gls
+            if tkls == tkls:
+                taker_ls_arr[di, ii] = tkls
 
     BUtils.create_dir(data_dir)
     meta_lines = [meta_info, num_bars, num_tickers]
